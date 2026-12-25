@@ -6,6 +6,7 @@ import { z } from "zod";
 import { OsmClient } from "./osm/client.ts";
 import { saveBackup } from "./osm/trace.ts";
 import { registerDataTools } from "./tools/data.ts";
+import { registerDspTools } from "./tools/dsp.ts";
 
 const osm = new OsmClient();
 const server = new McpServer({ name: "osm-bridge", version: "0.1.0" });
@@ -13,6 +14,7 @@ const server = new McpServer({ name: "osm-bridge", version: "0.1.0" });
 const target = z.string().describe(
   "What to address: 'generator', 'target' (target curve), 'appearance', 'charts' (count = number of charts), " +
     "'limits' (limits for noise, change them only when the user asks), 'settings' (settings window: visible, page), " +
+    "'dspWindow' (DSP window: visible, page 0-2 = channel, presets, changes, kind 'in' or 'out', channel from 0), " +
     "'chart:1'..'chart:3' (type), 'plot:1'..'plot:3' (axes and options of that chart), " +
     "'source:<uuid>' (a trace), 'list' (all traces) or 'list:<uuid>' (content of a group or equalizer)",
 );
@@ -100,8 +102,8 @@ server.registerTool(
 server.registerTool(
   "osm_image",
   {
-    description: "Image of the OSM window, of a single chart, or of the settings window. Shows exactly what the user sees.",
-    inputSchema: { chart: z.number().int().min(1).max(3).optional(), window: z.enum(["main", "settings"]).optional() },
+    description: "Image of the OSM window, of a single chart, of the settings window or of the DSP window. Shows exactly what the user sees.",
+    inputSchema: { chart: z.number().int().min(1).max(3).optional(), window: z.enum(["main", "settings", "dsp"]).optional() },
     annotations: { readOnlyHint: true },
   },
   (args) =>
@@ -151,6 +153,7 @@ server.registerTool(
 );
 
 registerDataTools(server, osm, run);
+registerDspTools(server, osm, run);
 
 // without Claude there must be no bridge, otherwise it would keep the noise alive
 process.stdin.on("end", () => process.exit(0));

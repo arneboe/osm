@@ -71,5 +71,17 @@
         <file alias="claude/ChatPanel.qml">qml/claude/ChatPanel.qml</file>
         <file alias="claude/ClaudePage.qml">qml/claude/ClaudePage.qml</file>
         <file alias="claude/LimitsPage.qml">qml/claude/LimitsPage.qml</file>
+        <file alias="dsp/ChannelList.qml">qml/dsp/ChannelList.qml</file>
+        <file alias="dsp/ChannelRow.qml">qml/dsp/ChannelRow.qml</file>
+        <file alias="dsp/ChoiceField.qml">qml/dsp/ChoiceField.qml</file>
+        <file alias="dsp/CurveView.qml">qml/dsp/CurveView.qml</file>
+        <file alias="dsp/DspWindow.qml">qml/dsp/DspWindow.qml</file>
+        <file alias="dsp/Flag.qml">qml/dsp/Flag.qml</file>
+        <file alias="dsp/HistoryPage.qml">qml/dsp/HistoryPage.qml</file>
+        <file alias="dsp/InputPage.qml">qml/dsp/InputPage.qml</file>
+        <file alias="dsp/Meter.qml">qml/dsp/Meter.qml</file>
+        <file alias="dsp/OutputPage.qml">qml/dsp/OutputPage.qml</file>
+        <file alias="dsp/PresetPage.qml">qml/dsp/PresetPage.qml</file>
+        <file alias="dsp/ValueField.qml">qml/dsp/ValueField.qml</file>
     </qresource>
 </RCC>

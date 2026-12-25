@@ -127,6 +127,11 @@ Drawer {
         }
 
         ListElement {
+            name: qsTr("DSP")
+            onclick: function() {applicationWindow.dspWindow.open();}
+        }
+
+        ListElement {
             name: qsTr("Settings for Claude")
             onclick: function() {applicationWindow.settingsWindow.open();}
             separator: true

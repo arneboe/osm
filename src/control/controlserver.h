@@ -35,6 +35,10 @@ class QTcpSocket;
 class Settings;
 class SourceList;
 
+namespace dsp {
+class Controller;
+}
+
 namespace control {
 
 /**
@@ -69,6 +73,7 @@ public:
     //! objects from main.cpp which can be addressed by name
     void addTarget(const QString &name, QObject *object);
     void setNoise(Noise *noise);
+    void setDsp(dsp::Controller *dsp);
     //! main window, gives access to the charts
     void setWindow(QObject *window);
 
@@ -102,6 +107,8 @@ private:
 
     void onNewConnection();
     void onReadyRead(QTcpSocket *socket);
+    //! requests for the DSP, the answer comes later
+    void requestDsp(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket);
     void reply(QTcpSocket *socket, const QJsonValue &id, const QJsonValue &result, const QString &error = {});
     bool listen();
     void close();
@@ -127,6 +134,7 @@ private:
     std::shared_ptr<SourceList> m_sourceList;
     QHash<QString, QObject *>   m_targets;
     Noise                      *m_noise  = nullptr;
+    dsp::Controller            *m_dsp    = nullptr;
     QObject                    *m_window = nullptr;
     QTcpServer                  m_server;
     QString                     m_token;

@@ -50,6 +50,14 @@ SOURCES += src/main.cpp \
     src/control/objectaccess.cpp \
     src/control/webpage.cpp \
     \
+    src/dsp/controller.cpp \
+    src/dsp/hidtransport.cpp \
+    src/dsp/mini4x4.cpp \
+    src/dsp/response.cpp \
+    src/dsp/simulated.cpp \
+    src/dsp/speakers.cpp \
+    src/dsp/state.cpp \
+    \
     src/common/autosaver.cpp \
     src/common/recentfilesmodel.cpp \
     src/common/wavfile.cpp \
@@ -252,6 +260,15 @@ HEADERS += \
     src/control/noise.h \
     src/control/objectaccess.h \
     src/control/webpage.h \
+    \
+    src/dsp/controller.h \
+    src/dsp/device.h \
+    src/dsp/mini4x4.h \
+    src/dsp/response.h \
+    src/dsp/simulated.h \
+    src/dsp/speakers.h \
+    src/dsp/state.h \
+    src/dsp/transport.h \
     src/remote/tcpreciever.h \
     src/source/group.h \
     src/source/sourcewindowing.h \
@@ -353,7 +370,7 @@ win32 {
     SOURCES += \
         src/audio/plugins/wasapi.cpp
 
-    LIBS += ole32.lib
+    LIBS += ole32.lib setupapi.lib hid.lib
 
     # shows a chat which is open in VS Code. SDK: https://www.nuget.org/packages/Microsoft.Web.WebView2 (unpacked)
     WEBVIEW2 = $$(WEBVIEW2_SDK)

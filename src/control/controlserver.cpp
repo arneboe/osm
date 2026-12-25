@@ -27,6 +27,7 @@
 #include <QHostAddress>
 #include <QImage>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QRandomGenerator>
 #include <QSaveFile>
@@ -37,6 +38,7 @@
 #include "chart/variablechart.h"
 #include "common/settings.h"
 #include "common/workingfolder.h"
+#include "dsp/controller.h"
 #include "generator/generator.h"
 #include "sourcelist.h"
 
@@ -81,6 +83,11 @@ void ControlServer::setNoise(Noise *noise)
     connect(noise, &Noise::ended, this, [this](const QString &reason) {
         log(tr("Noise off: %1").arg(reason));
     });
+}
+
+void ControlServer::setDsp(dsp::Controller *dsp)
+{
+    m_dsp = dsp;
 }
 
 QString ControlServer::noiseText() const
@@ -234,6 +241,19 @@ QString ControlServer::describeCall(const QString &method, const QJsonObject &pa
     if (method == "noise_stop") {
         return tr("Stop noise");
     }
+    if (method.startsWith("dsp_")) {
+        auto values = params["changes"].toObject(params["values"].toObject());
+        for (auto it = values.begin(); it != values.end(); ++it) {
+            parts.append(it.key() + " = " + displayName(it.value()));
+        }
+        for (auto it = params.begin(); it != params.end(); ++it) {
+            if (it.key() != "changes" && it.key() != "values" && it.key() != "reason") {
+                parts.append(it.key() + " " + displayName(it.value()));
+            }
+        }
+        auto reason = params["reason"].toString();
+        return "DSP " + method.mid(4) + ": " + parts.join(", ") + (reason.isEmpty() ? QString() : " (" + reason + ")");
+    }
     for (const auto &argument : params["arguments"].toArray()) {
         parts.append(displayName(argument));
     }
@@ -284,6 +304,11 @@ void ControlServer::onReadyRead(QTcpSocket *socket)
         auto method = request["method"].toString();
         auto params = request["params"].toObject();
 
+        if (method.startsWith("dsp_") && m_authorized.value(socket)) {
+            requestDsp(method, params, id, socket);
+            continue;
+        }
+
         // before the call, because it may delete the trace
         bool changes = m_authorized.value(socket) && (method == "set" || method == "invoke" || method.startsWith("noise_"));
         auto text    = changes ? describeCall(method, params) : QString();
@@ -309,6 +334,21 @@ void ControlServer::onReadyRead(QTcpSocket *socket)
     if (m_authorized.contains(socket) && socket->bytesAvailable() > MAX_REQUEST_SIZE) {
         socket->abort();
     }
+}
+
+void ControlServer::requestDsp(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket)
+{
+    static const QStringList READING {"dsp_state", "dsp_describe", "dsp_history", "dsp_curve", "dsp_read_preset"};
+    m_noise->heartbeat();
+    auto text = READING.contains(method) ? QString() : describeCall(method, params);
+    m_dsp->request(method, params, [this, id, text, socket = QPointer<QTcpSocket>(socket)](const QJsonObject & result, const QString & error) {
+        if (!text.isEmpty()) {
+            log(error.isEmpty() ? text : tr("Refused: %1 (%2)").arg(text, error), !error.isEmpty());
+        }
+        if (socket) {
+            reply(socket, id, result, error);
+        }
+    });
 }
 
 void ControlServer::reply(QTcpSocket *socket, const QJsonValue &id, const QJsonValue &result, const QString &error)
@@ -420,8 +460,8 @@ ControlServer::Target ControlServer::target(const QString &name) const
         }
         throw Error("no source with this id: " + key);
     }
-    if (type == "settings" && m_window) {
-        if (auto window = m_window->property("settingsWindow").value<QObject *>()) {
+    if ((type == "settings" || type == "dspWindow") && m_window) {
+        if (auto window = m_window->property(type == "settings" ? "settingsWindow" : "dspWindow").value<QObject *>()) {
             return {window, {}};
         }
     }
@@ -565,8 +605,10 @@ QJsonObject ControlServer::data(const QJsonObject &params) const
 
 QJsonObject ControlServer::image(const QJsonObject &params) const
 {
-    auto settings = params["window"].toString() == "settings";
-    auto window   = qobject_cast<QQuickWindow *>(settings ? target("settings").object : m_window);
+    auto name   = params["window"].toString("main");
+    auto main   = name == "main";
+    auto object = main ? m_window : m_window->property(name == "dsp" ? "dspWindow" : "settingsWindow").value<QObject *>();
+    auto window = qobject_cast<QQuickWindow *>(object);
     if (!window || !window->isExposed()) {
         throw Error("this window is not visible, for example because it is closed or minimized");
     }
@@ -574,7 +616,7 @@ QJsonObject ControlServer::image(const QJsonObject &params) const
     if (picture.isNull()) {
         throw Error("could not take the image");
     }
-    if (!settings && params.contains("chart")) {
+    if (main && params.contains("chart")) {
         auto item  = static_cast<Chart::VariableChart *>(chart(params["chart"].toInt()));
         auto scale = picture.width() / static_cast<qreal>(window->width());
         auto rect  = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));

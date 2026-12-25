@@ -27,6 +27,7 @@ import OpenSoundMeter 1.0
 
 import "menu" as Menu
 import "claude" as Claude
+import "dsp" as Dsp
 
 ApplicationWindow {
     id:applicationWindow
@@ -38,6 +39,7 @@ ApplicationWindow {
     property alias dialog : dialog
     property alias sideMenu: sideMenu
     property alias settingsWindow: settingsWindow
+    property alias dspWindow: dspWindow
     property string backgroundColor: Material.backgroundColor
     property string accentColor: Material.accent
     property string foregroundColor: Material.foreground
@@ -93,6 +95,7 @@ ApplicationWindow {
         askBeforeClose = false;
         autoSaver.stop();
         autoSaver.save();
+        dspWindow.close(); // OSM runs until its last window is closed
         close();
     }
     function closeRejected() {
@@ -181,6 +184,10 @@ ApplicationWindow {
 
     Claude.SettingsWindow {
         id: settingsWindow
+    }
+
+    Dsp.DspWindow {
+        id: dspWindow
     }
 
     Shortcuts {

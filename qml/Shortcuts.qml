@@ -84,6 +84,7 @@ Popup {
                     <tr><td>%1+T</td><td>show target trace</td></tr>
                     <tr><td>%1+0</td><td>add group</td></tr>
                     <tr><td>%1+J</td><td>chat with Claude</td></tr>
+                    <tr><td>%1+Shift+D</td><td>DSP</td></tr>
                     <tr><td>%1+,</td><td>settings for Claude</td></tr>
                     <tr><td>F1</td><td>show keys combinations</td></tr>
                     <tr><td>F2</td><td>show info</td></tr>

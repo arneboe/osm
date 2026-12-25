@@ -242,6 +242,11 @@ MenuBar {
             onTriggered: claudeChat.visible = !claudeChat.visible;
         }
         MenuItem {
+            text: qsTr("DS&P")
+            shortcut: "Ctrl+Shift+D"
+            onTriggered: applicationWindow.dspWindow.open();
+        }
+        MenuItem {
             text: qsTr("&Settings for Claude")
             shortcut: "Ctrl+,"
             onTriggered: applicationWindow.settingsWindow.open();

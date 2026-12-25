@@ -47,6 +47,8 @@
 #include "control/limits.h"
 #include "control/noise.h"
 #include "control/webpage.h"
+#include "dsp/controller.h"
+#include "dsp/speakers.h"
 #include "chart/meterplot.h"
 
 #ifdef GRAPH_METAL
@@ -95,6 +97,7 @@ int main(int argc, char *argv[])
     auto generator = std::make_shared<Generator>(settings.getGroup("generator"));
     Shared::SourceList sourceList = std::make_shared<SourceList>();
     control::Limits limits(sourceList); // before the autosaver, which loads the last project
+    dsp::Speakers speakers(sourceList);
     AutoSaver autoSaver(settings.getGroup("autosaver"), sourceList);
     auto t = new TargetTrace(settings.getGroup("targettrace"));
     auto notifier = Notifier::getInstance();
@@ -111,6 +114,8 @@ int main(int argc, char *argv[])
     controlServer.addTarget("appearance", &appearence);
     controlServer.addTarget("limits", &limits);
     controlServer.setNoise(&noise);
+    dsp::Controller dspController(settings.getGroup("dsp"), sourceList, &speakers, &noise);
+    controlServer.setDsp(&dspController);
     control::Chat chat(settings.getGroup("claudeControl"));
 
     qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
@@ -155,6 +160,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("claudeControl", &controlServer);
     engine.rootContext()->setContextProperty("claudeLimits", &limits);
     engine.rootContext()->setContextProperty("claudeChat", &chat);
+    engine.rootContext()->setContextProperty("dsp", &dspController);
+    engine.rootContext()->setContextProperty("dspSpeakers", &speakers);
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
 
     if (engine.rootObjects().isEmpty())
@@ -162,6 +169,7 @@ int main(int argc, char *argv[])
 
     controlServer.setWindow(engine.rootObjects().first());
     controlServer.start();
+    dspController.start();
 
     return QApplication::exec();
 }

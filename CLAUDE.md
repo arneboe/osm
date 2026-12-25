@@ -19,6 +19,7 @@ Fork of Open Sound Meter (Qt 5.15, C++, QML). The goal: Arne runs OSM on a lapto
 
 ## Development
 - `build.cmd` does everything after a clone or a `git pull`: it checks the tools and says what to install, builds OSM into `app/` and installs the packages of the bridge. OSM has to be closed for that, which also ends a chat running inside OSM. Changes in `bridge/src/` work without a build, after a restart of the chat.
-- Layout: `src/control/` control interface, limits, noise and chat in OSM; `qml/claude/` its windows; `bridge/` MCP server and chat host in TypeScript.
-- Tests, in `bridge/` after `npm install` (without the options of build.cmd): `npm run check`, `npm test`, `npm run test:chat` (real Claude in small chats), `npm run test:osm` with `OSM_EXE` set (makes no sound).
+- DSP: `src/dsp/controller.h` holds the rules for Claude, `device.h` is the interface for drivers, `mini4x4.cpp` the driver of the 4x4 Mini. The driver has a fixed list of commands. **Do not add commands from the documentation without checking them**: one that is described as reading loads a preset, with its limiter.
+- Layout: `src/dsp/` and `qml/dsp/` DSP and its window; `src/control/` control interface, limits, noise and chat in OSM; `qml/claude/` its windows; `bridge/` MCP server and chat host in TypeScript.
+- Tests, in `bridge/` after `npm install` (without the options of build.cmd): `npm run check`, `npm test`, `npm run test:chat` (real Claude in small chats), `npm run test:osm` with `OSM_EXE` set (makes no sound). They never touch a real DSP: with `OSM_DATA_FOLDER` set, OSM only connects to one if `OSM_DSP=mini` is set too.
 - Never play sound through a real output for a test without telling Arne first.
