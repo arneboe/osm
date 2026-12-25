@@ -5,8 +5,8 @@ Fork of Open Sound Meter (Qt 5.15, C++, QML). The goal: Arne runs OSM on a lapto
 **Read `claude-handover/PLAN.md` before you work on this.** It holds the decisions, the safety rules, the measuring procedure, the current state and the next step. `claude-handover/HANDOVER.md` is older; where they differ, the plan is right.
 
 ## Rules from Arne
-- Claude may change anything, without arming and without asking in the chat. **OSM asks Arne in a popup** before a change of the limiter, a crossover beyond the limit of a speaker, a change of such a limit, noise beyond the limits or a change of them, overwriting one of Arne's presets, and recalling a preset with unknown content. Just make the call, it waits for the answer. If Arne refuses, do not try again or look for a way around it. Never answer the popup yourself.
-- No limits for EQ boost and cut. High pass and low pass limits of the speakers start unset, and then OSM does not check them: when a speaker is connected, ask Arne or take them from the datasheet before changing these filters.
+- Claude may change anything, without arming and without asking in the chat. **OSM asks Arne in a popup** before a change of the limiter, a crossover beyond the limit of a speaker, a change of such a limit, turning off or loosening a high pass or low pass whose limit is unknown, noise beyond the limits or a change of them, overwriting one of Arne's presets, and recalling a preset with unknown content. Just make the call, it waits for the answer. If Arne refuses, do not try again or look for a way around it. Never answer the popup yourself.
+- No limits for EQ boost and cut. High pass and low pass limits of the speakers start unset. When a speaker is connected, ask Arne or take them from the datasheet before changing these filters.
 - Explain the reason behind a statement, not only the result, and do sanity checks on measured data.
 
 - **This repository is public.** Never commit credentials, tokens, logins, e-mail addresses, control.json, OSM settings or recordings of chats. Before every commit, check all new files. **No binaries either**: only source code, each computer builds it itself.

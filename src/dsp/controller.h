@@ -56,6 +56,7 @@ class Speakers;
  * the user has to permit these actions first, see control::Approval:
  *  - any change of a limiter
  *  - high pass and low pass beyond the limits in Speakers, and changing such a limit
+ *  - turning off a high pass or low pass or letting more through while the limit is unknown
  *  - overwriting a preset of the user, recalling a preset with unknown content
  */
 class Controller : public QObject

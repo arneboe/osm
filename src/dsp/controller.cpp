@@ -648,19 +648,14 @@ void Controller::check(Who who, const QVector<state::Change> &changes, const QJs
         return;
     }
     QStringList actions;
-    QMap<int, QPair<bool, bool>> filters;
     for (const auto &change : changes) {
         if (change.path.contains(".limiter.")) {
             actions.append(QString("%1: %2 → %3").arg(label(change.path), state::text(change.from), state::text(change.to)));
         }
-        auto &filter = filters[state::channel(change.path)];
-        filter.first  |= change.path.contains(".highPass.");
-        filter.second |= change.path.contains(".lowPass.");
     }
-    for (auto it = filters.begin(); it != filters.end(); ++it) {
-        auto output = target["outputs"].toArray().at(it.key()).toObject();
-        actions += m_speakers->exceeded(it.key() + 1, it->first ? output["highPass"].toObject() : QJsonObject(),
-                                        it->second ? output["lowPass"].toObject() : QJsonObject());
+    auto from = m_state.value("outputs").toArray(), to = target["outputs"].toArray();
+    for (int i = 0; i < to.size(); ++i) {
+        actions += m_speakers->questions(i + 1, from.at(i).toObject(), to.at(i).toObject());
     }
     control::NeedsApproval::require(actions, approved);
 }

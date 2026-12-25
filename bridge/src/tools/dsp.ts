@@ -46,8 +46,8 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
     {
       description:
         "Changes values in the real DSP, all or nothing if a value is not possible. Reads the DSP afterwards and returns what " +
-        "it reports; it rounds to its own steps. Everything is allowed. For the limiter, and for a crossover beyond the " +
-        "limits of the speaker, a popup in OSM asks the user, and this waits for the answer; do not ask in the chat as well. " +
+        "it reports; it rounds to its own steps. Everything is allowed. For the limiter, for a crossover beyond the " +
+        "limits of the speaker, and for turning off or loosening a high pass or low pass whose limit is unknown, a popup in OSM asks the user, and this waits for the answer; do not ask in the chat as well. " +
         "If the user refuses, do not try again unless they say so. Crossover, delay, polarity and routing stop a running noise before the change. Do not use a " +
         "flatter high pass slope for a speaker without checking its datasheet.",
       inputSchema: { changes, reason },

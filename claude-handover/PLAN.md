@@ -16,7 +16,7 @@ A laptop in a club runs OSM. Arne mostly talks to Claude and watches OSM while i
 
 OSM also becomes a complete frontend for the DSP: Arne can control the DSP there, with or without Claude, and sees every change Claude makes.
 
-This runs without confirmations: Claude does not ask before noise or DSP changes. **Where there is a limit, OSM asks Arne in a popup, and Claude waits for the answer** (decided by Arne on 2026-12-25, replaces the lock of the limiter): limiter, crossover beyond the limit of a speaker, noise beyond the limits, changing one of these limits, overwriting one of Arne's presets, recalling a preset with unknown content.
+This runs without confirmations: Claude does not ask before noise or DSP changes. **Where there is a limit, OSM asks Arne in a popup, and Claude waits for the answer** (decided by Arne on 2026-12-25, replaces the lock of the limiter): limiter, crossover beyond the limit of a speaker, turning off or loosening a high pass or low pass whose limit is unknown, noise beyond the limits, changing one of these limits, overwriting one of Arne's presets, recalling a preset with unknown content.
 
 ## 2. Main decisions
 
@@ -270,7 +270,7 @@ Claude may change the high pass and low pass of every speaker. The output page o
 
 | State | Meaning |
 |---|---|
-| **Not set** (default) | Claude has to find the limit before it changes this filter |
+| **Not set** (default) | The filter which is there may protect a speaker: OSM asks Arne before Claude turns it off, sets a high pass lower or a low pass higher. The other direction is free, and so is a flatter slope (decided by Arne on 2026-12-25). Claude finds the limit before there is signal on a speaker |
 | Set to a value | OSM asks Arne in the popup before Claude goes beyond it, including through a preset or a copied channel |
 | No limit | Deliberately chosen, e.g. for the low pass of a full-range top |
 

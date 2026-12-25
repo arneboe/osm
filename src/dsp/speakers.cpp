@@ -74,25 +74,34 @@ bool Speakers::edit(int output, const QString &key, const QVariant &value)
     }
 }
 
-QString Speakers::exceeded(int output, const char *limitName, const QString &what, const QJsonObject &filter, bool lowest) const
+QString Speakers::question(int output, const QJsonObject &from, const QJsonObject &to, bool highPass) const
 {
-    auto limit = this->output(output).value(limitName);
-    if (filter.isEmpty() || !limit.isDouble()) {
+    auto limit = this->output(output).value(highPass ? "highPassMin" : "lowPassMax");
+    auto isOff = [](const QJsonObject & filter) {
+        return filter["type"].toString() == "off";
+    };
+    if (to.isEmpty() || from == to || (isOff(from) && isOff(to)) || limit.toString() == "none") {
         return {};
     }
-    auto frequency = filter["frequency"].toDouble();
-    auto allowed   = lowest ? frequency * TOLERANCE >= limit.toDouble() : frequency <= limit.toDouble() * TOLERANCE;
-    auto off       = filter["type"].toString() == "off";
-    if (allowed && !off) {
-        return {};
+    auto text = [&isOff](const QJsonObject & filter) {
+        return isOff(filter) ? tr("off") : tr("%1 Hz").arg(filter["frequency"].toDouble());
+    };
+    auto change = tr("Out %1: %2 %3 → %4").arg(output).arg(highPass ? tr("high pass") : tr("low pass"), text(from), text(to));
+    auto now    = to["frequency"].toDouble();
+    if (limit.isDouble()) {
+        auto allowed = highPass ? now * TOLERANCE >= limit.toDouble() : now <= limit.toDouble() * TOLERANCE;
+        return allowed && !isOff(to) ? QString() : change + (highPass ? tr(", limit of the speaker: at least %1 Hz")
+                : tr(", limit of the speaker: at most %1 Hz")).arg(limit.toDouble());
     }
-    return tr("Out %1: %2 %3, limit of the speaker: %4 %5 Hz").arg(output).arg(what, off ? tr("off") : tr("%1 Hz").arg(frequency),
-            lowest ? tr("at least") : tr("at most")).arg(limit.toDouble());
+    auto before = from["frequency"].toDouble();
+    auto more   = !isOff(from) && (isOff(to) || (highPass ? now < before : now > before));
+    return more ? change + tr(". It may protect a speaker, no limit is entered") : QString();
 }
 
-QStringList Speakers::exceeded(int output, const QJsonObject &highPass, const QJsonObject &lowPass) const
+QStringList Speakers::questions(int output, const QJsonObject &from, const QJsonObject &to) const
 {
-    QStringList list {exceeded(output, "highPassMin", tr("high pass"), highPass, true), exceeded(output, "lowPassMax", tr("low pass"), lowPass, false)};
+    QStringList list {question(output, from["highPass"].toObject(), to["highPass"].toObject(), true),
+                      question(output, from["lowPass"].toObject(),  to["lowPass"].toObject(),  false)};
     list.removeAll({});
     return list;
 }

@@ -195,15 +195,27 @@ describe("simulated DSP", () => {
     assert.equal((await osm.state()).outputs[0].limiter.threshold, 4);
   });
 
-  test("the crossover is free until there is a limit of the speaker", async () => {
+  test("the crossover: unknown limits and limits of the speaker", async () => {
     const free = await osm.apply({ "out1.highPass.type": "LR-24", "out1.highPass.frequency": 80 });
     assert.match(free.note, /unknown for: high pass of output 1/);
+    await osm.apply({ "out1.highPass.frequency": 100, "out1.lowPass.type": "LR-24", "out1.lowPass.frequency": 6000 });
+    await osm.apply({ "out1.lowPass.frequency": 5000 });
+    // without a limit the filter which is there may protect the speaker
+    const loosen = await osm.asks("dsp_apply", { changes: { "out1.highPass.frequency": 80, "out1.lowPass.frequency": 5500 }, reason: "test" });
+    assert.match(loosen.actions[0]!, /Out 1: high pass 100 Hz → 80 Hz.*no limit is entered/);
+    assert.match(loosen.actions[1]!, /Out 1: low pass 5000 Hz → 5500 Hz/);
+    const without = await osm.asks("dsp_apply", { changes: { "out1.highPass.type": "off", "out1.lowPass.type": "off" }, reason: "test" });
+    assert.match(without.actions.join(), /high pass 80 Hz → off.*low pass 5500 Hz → off/);
+    await osm.ok("dsp_revert", { backTo: without.result.id });
+    await osm.ok("dsp_revert", { undo: loosen.result.id });
+    const { highPass, lowPass } = (await osm.state()).outputs[0];
+    assert.deepEqual([highPass.frequency, lowPass.frequency], [100, 5000], "more protection needs no question");
     await osm.ok("dsp_speaker", { output: 1, speaker: "Test top", highPassMin: 80, lowPassMax: "none", source: "user" });
     assert.equal((await osm.apply({ "out1.highPass.frequency": 90 })).note, undefined);
     const lower = await osm.asks("dsp_apply", { changes: { "out1.highPass.frequency": 60 }, reason: "test" });
-    assert.match(lower.actions[0]!, /Out 1: high pass 60 Hz, limit of the speaker: at least 80 Hz/);
+    assert.match(lower.actions[0]!, /Out 1: high pass 90 Hz → 60 Hz, limit of the speaker: at least 80 Hz/);
     const off = await osm.asks("dsp_apply", { changes: { "out1.highPass.type": "off" }, reason: "test" });
-    assert.match(off.actions[0]!, /high pass off/);
+    assert.match(off.actions[0]!, /high pass 60 Hz → off/);
     await osm.apply({ "out1.lowPass.type": "BW-12", "out1.lowPass.frequency": 5000 });
     await osm.asks("dsp_speaker", { output: 1, highPassMin: 20 });
     await osm.asks("dsp_speaker", { output: 1, highPassMin: null });
