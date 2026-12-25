@@ -23,6 +23,10 @@
 #include <endpointvolume.h>
 #include <functiondiscoverykeys.h>
 #include <QThread>
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <mutex>
 #include <QCoreApplication>
 
 namespace audio {
@@ -352,19 +356,27 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
         endpoint->open(QIODevice::WriteOnly);
         stream = new Stream(streamFormat);
 
+        // the owner deletes the endpoint after closing the stream, while the thread may still wait for data
+        struct Gate {
+            std::timed_mutex mutex;
+            std::atomic<bool> open {true};
+        };
+        auto gate = std::make_shared<Gate>();
+
         QThread *audioEndpointThread = QThread::create(
-        [stream, captureClient, endpoint, streamReadyEvent, client, bytesPerFrame]() {
+        [stream, captureClient, endpoint, streamReadyEvent, client, bytesPerFrame, gate]() {
             BYTE *data;
             UINT32 availableFramesCount;
             DWORD flags;
 
-            while (endpoint->isOpen() && (WaitForSingleObject(streamReadyEvent, 1000) == WAIT_OBJECT_0)) {
+            while (gate->open && (WaitForSingleObject(streamReadyEvent, 1000) == WAIT_OBJECT_0)) {
                 checkStatus(captureClient->GetNextPacketSize(&availableFramesCount), "GetNextPacketSize");
                 if (availableFramesCount == 0) {
                     continue;
                 }
                 if (checkStatus(captureClient->GetBuffer(&data, &availableFramesCount, &flags, NULL, NULL), "GetBuffer")) {
-                    if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+                    std::lock_guard<std::timed_mutex> guard(gate->mutex);
+                    if (gate->open && endpoint->isOpen() && !(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
                         endpoint->write(reinterpret_cast<char *>(data), availableFramesCount * bytesPerFrame);
                     }
                     checkStatus(captureClient->ReleaseBuffer(availableFramesCount), "ReleaseBuffer");
@@ -379,9 +391,11 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
             stream->deleteLater();
         });
 
-        connect(stream, &Stream::closeMe, this, [endpoint, audioEndpointThread]() {
+        connect(stream, &Stream::closeMe, this, [endpoint, gate]() {
+            gate->open = false;
+            // Lets a write finish. Not longer: it can wait for a mutex of the owner, which is closing the stream
+            std::unique_lock<std::timed_mutex> lock(gate->mutex, std::chrono::milliseconds(100));
             endpoint->close();
-            audioEndpointThread->wait(QDeadlineTimer(1));
         }, Qt::DirectConnection);
         audioEndpointThread->start();
         break;
