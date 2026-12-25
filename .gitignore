@@ -83,3 +83,14 @@ PVS-Studio.cfg
 *.PVS-Studio.cfg
 .pvsconfig
 pvs.log*
+
+# This repository is public: nothing personal, no logins
+.claude/*
+!.claude/settings.json
+.env*
+control.json
+*.sosm
+!claude-handover/settings-sim.sosm
+
+# made by build.cmd
+/app/

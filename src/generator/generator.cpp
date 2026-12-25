@@ -152,6 +152,13 @@ QUuid Generator::uuid() const
     return m_uuid;
 }
 
+void Generator::waitForSetters()
+{
+    if (m_thread.isRunning()) {
+        QMetaObject::invokeMethod(&m_thread, []() {}, Qt::BlockingQueuedConnection);
+    }
+}
+
 void Generator::setEnabled(bool enabled)
 {
     QMetaObject::invokeMethod(

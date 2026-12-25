@@ -213,6 +213,11 @@ void SourceList::reset() noexcept
     clean();
     m_checked.clear();
     add<Measurement>();
+    {
+        auto guard = lock();
+        m_controlData = {};
+    }
+    emit controlDataLoaded();
 }
 bool SourceList::move(int from, int to) noexcept
 {
@@ -270,6 +275,19 @@ int SourceList::indexOf(const QUuid &id) const noexcept
     }
 
     return -1;
+}
+
+QJsonObject SourceList::controlData(const QString &section) const
+{
+    auto guard = lock();
+    return m_controlData[section].toObject();
+}
+
+void SourceList::setControlData(const QString &section, const QJsonObject &data)
+{
+    // the autosaver reads this in its own thread
+    auto guard = lock();
+    m_controlData[section] = data;
 }
 
 QJsonArray SourceList::toJSON() const noexcept
@@ -368,6 +386,9 @@ bool SourceList::save(const QUrl &fileName) const noexcept
     auto data = toJSON();
     object["list"] = data;
     object["selected"] = m_selected;
+    if (!m_controlData.isEmpty()) {
+        object["claudeControl"] = m_controlData;
+    }
 
     QJsonDocument document(object);
     if (saveFile.write(document.toJson(QJsonDocument::JsonFormat::Compact)) != -1) {
@@ -701,6 +722,11 @@ bool SourceList::loadList(const QJsonDocument &document, const QUrl &fileName) n
 {
     fromJSON( document["list"].toArray(), this );
     setSelected(document["selected"].toInt(-1));
+    {
+        auto guard = lock();
+        m_controlData = document["claudeControl"].toObject();
+    }
+    emit controlDataLoaded();
 
     emit loaded(fileName);
     return true;

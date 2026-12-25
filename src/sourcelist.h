@@ -113,6 +113,10 @@ public:
 
     std::lock_guard<std::mutex> lock() const;
 
+    //! settings for the work with Claude, saved in the project next to the list of sources
+    QJsonObject controlData(const QString &section) const;
+    void        setControlData(const QString &section, const QJsonObject &data);
+
     QJsonArray  toJSON() const noexcept;
     void        fromJSON(const QJsonArray &list, const SourceList *topList) noexcept;
 
@@ -151,6 +155,7 @@ signals:
 
     void selectedChanged();
     void loaded(QUrl fileName);
+    void controlDataLoaded();
 
     void countChanged();
 
@@ -164,6 +169,7 @@ private:
     QVector<Shared::Source> m_items; //TODO: unordered_map<uuid, shared_ptr>
     QList<QUuid> m_checked{};
     QUrl m_currentFile;
+    QJsonObject m_controlData;
     const QList<QColor> m_colors {
         "#F44336", "#FFEB3B", "#9C27B0", "#673AB7",
         "#3F51B5", "#2196F3", "#03A9F4", "#00BCD4",

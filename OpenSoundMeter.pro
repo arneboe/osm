@@ -43,6 +43,13 @@ SOURCES += src/main.cpp \
     src/chart/magnitudeplot.cpp \
     src/chart/xyplot.cpp \
     \
+    src/control/chat.cpp \
+    src/control/controlserver.cpp \
+    src/control/limits.cpp \
+    src/control/noise.cpp \
+    src/control/objectaccess.cpp \
+    src/control/webpage.cpp \
+    \
     src/common/autosaver.cpp \
     src/common/recentfilesmodel.cpp \
     src/common/wavfile.cpp \
@@ -239,6 +246,12 @@ HEADERS += \
     src/remote/network.h \
     src/remote/remoteclient.h \
     src/remote/server.h \
+    src/control/chat.h \
+    src/control/controlserver.h \
+    src/control/limits.h \
+    src/control/noise.h \
+    src/control/objectaccess.h \
+    src/control/webpage.h \
     src/remote/tcpreciever.h \
     src/source/group.h \
     src/source/sourcewindowing.h \
@@ -341,6 +354,15 @@ win32 {
         src/audio/plugins/wasapi.cpp
 
     LIBS += ole32.lib
+
+    # shows a chat which is open in VS Code. SDK: https://www.nuget.org/packages/Microsoft.Web.WebView2 (unpacked)
+    WEBVIEW2 = $$(WEBVIEW2_SDK)
+    !isEmpty(WEBVIEW2):exists($$WEBVIEW2/build/native/include/WebView2.h) {
+        DEFINES += USE_WEBVIEW2
+        message("Add WebView2 support")
+        INCLUDEPATH += $$WEBVIEW2/build/native/include
+        LIBS += $$WEBVIEW2/build/native/x64/WebView2LoaderStatic.lib user32.lib version.lib advapi32.lib
+    }
 
     exists($$PWD/../asiosdk/*) {
         DEFINES += USE_ASIO

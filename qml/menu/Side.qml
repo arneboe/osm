@@ -122,6 +122,17 @@ Drawer {
         }
 
         ListElement {
+            name: qsTr("Chat with Claude")
+            onclick: function() {claudeChat.visible = !claudeChat.visible;}
+        }
+
+        ListElement {
+            name: qsTr("Settings for Claude")
+            onclick: function() {applicationWindow.settingsWindow.open();}
+            separator: true
+        }
+
+        ListElement {
             name: qsTr("Check for update")
             onclick: function() {
                 update.show();

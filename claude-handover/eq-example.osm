@@ -1,0 +1,3 @@
+{"type":"Equalizer","data":{"name":"Claude EQ proposal","active":true,"sampleRate":48000,"color":{"red":255,"green":152,"blue":0,"alpha":255},"mode":4,"list":[
+{"type":"Filter","data":{"name":"cut","active":true,"sampleRate":48000,"color":{"red":255,"green":0,"blue":0,"alpha":255},"mode":4,"type":7,"order":1,"cornerFrequency":125,"gain":-8,"q":2,"delay":0,"polarity":false}},
+{"type":"Filter","data":{"name":"boost","active":true,"sampleRate":48000,"color":{"red":0,"green":0,"blue":255,"alpha":255},"mode":4,"type":7,"order":1,"cornerFrequency":2500,"gain":6,"q":3,"delay":0,"polarity":false}}]}}

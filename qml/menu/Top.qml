@@ -237,6 +237,16 @@ MenuBar {
             }
         }
         MenuItem {
+            text: qsTr("C&hat with Claude")
+            shortcut: "Ctrl+J"
+            onTriggered: claudeChat.visible = !claudeChat.visible;
+        }
+        MenuItem {
+            text: qsTr("&Settings for Claude")
+            shortcut: "Ctrl+,"
+            onTriggered: applicationWindow.settingsWindow.open();
+        }
+        MenuItem {
             id: experimentFunctions
             text: qsTr("&Experiment functions")
             checkable: true

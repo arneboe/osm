@@ -40,14 +40,17 @@ qint64 OutputDevice::readData(char *data, qint64 maxlen)
     Sample src = {0.f}, inv = src;
     std::memset(data, 0, maxlen);
     auto generator = static_cast<GeneratorThread *>(parent());
+    float fade = 1.f;
     if (generator) {
         m_channels = generator->channels();
+        fade = generator->fadeFactor();
     }
 
     while (maxlen - total > 0) {
         if (chanel >= m_chanelCount) {
             chanel = 0;
             src = this->sample();
+            src.f *= fade;
             inv.f = -src.f;
             emit sampleOut(src.f);
             if (std::isnan(src.f)) {

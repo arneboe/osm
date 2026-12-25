@@ -26,6 +26,7 @@ import SourceModel 1.0
 import OpenSoundMeter 1.0
 
 import "menu" as Menu
+import "claude" as Claude
 
 ApplicationWindow {
     id:applicationWindow
@@ -36,10 +37,11 @@ ApplicationWindow {
     property alias message : message
     property alias dialog : dialog
     property alias sideMenu: sideMenu
+    property alias settingsWindow: settingsWindow
     property string backgroundColor: Material.backgroundColor
     property string accentColor: Material.accent
     property string foregroundColor: Material.foreground
-    readonly property bool narrowWindow: width < 1024
+    readonly property bool narrowWindow: width - chatPanel.space < 1024
 
     visible: true
     flags: Qt.Window
@@ -108,8 +110,19 @@ ApplicationWindow {
 
     menuBar: (applicationAppearance.showMenuBar ? topMenu : null)
 
+    Claude.ChatPanel {
+        id: chatPanel
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        maximumWidth: applicationWindow.width - 500
+        // a web page would lie above these
+        covered: aboutpopup.opened || dialog.opened || shortcutsPopup.opened || sideMenu.position > 0
+    }
+
     GridLayout {
         anchors.fill: parent
+        anchors.rightMargin: chatPanel.space
         flow: Qt.LeftToRight
         columns: 2
         columnSpacing: 0
@@ -145,7 +158,6 @@ ApplicationWindow {
         y: 100
         width: applicationWindow.width - 200
         height: applicationWindow.height - 200
-        visible: applicationAppearance.showAboutOnStartup
     }
 
     Updater {
@@ -165,6 +177,10 @@ ApplicationWindow {
 
     ModalDialog {
         id: dialog
+    }
+
+    Claude.SettingsWindow {
+        id: settingsWindow
     }
 
     Shortcuts {

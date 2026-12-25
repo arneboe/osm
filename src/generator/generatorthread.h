@@ -18,6 +18,9 @@
 #ifndef GENERATORTHREAD_H
 #define GENERATORTHREAD_H
 
+#include <atomic>
+#include <mutex>
+
 #include <QThread>
 
 #include "outputdevice.h"
@@ -34,6 +37,11 @@ public:
     ~GeneratorThread();
 
     static GeneratorThread *getInstance();
+
+    //! additional attenuation, 0 dB = none. Silent after validMs, unless it is renewed. validMs = 0: no limit
+    void setFade(float dB, int validMs);
+    //! called from the audio thread
+    float fadeFactor() const;
 
 public slots:
     void init();
@@ -113,6 +121,9 @@ private:
     QList<OutputDevice *> m_sources;
     QSet<int> m_channels;
     mutable std::mutex m_channelsMutex;
+
+    std::atomic<float>  m_fade{1.f};
+    std::atomic<qint64> m_fadeValidUntil{0};
 
     float m_gain, m_duration;
     int m_type;

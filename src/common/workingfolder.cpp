@@ -40,8 +40,21 @@ QString workingfolder::settingsFilePath()
     return common.isEmpty() ? "" : common + "/settings.sosm";
 }
 
+QString workingfolder::controlFilePath()
+{
+    auto common = commonPath() ;
+    return common.isEmpty() ? "" : common + "/control.json";
+}
+
 QString workingfolder::commonPath()
 {
+    // separate folder for tests, so that they don't touch settings and autosave of the user
+    auto static custom = qEnvironmentVariable("OSM_DATA_FOLDER");
+    if (!custom.isEmpty()) {
+        QDir("/").mkpath(custom);
+        return custom;
+    }
+
     auto static path = QStandardPaths::writableLocation(QStandardPaths::DataLocation);
 
     if ( path.indexOf(QApplication::applicationName()) == -1) {

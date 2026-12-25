@@ -86,6 +86,40 @@ Item {
 
         Generator {}
 
+        Button {
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            visible: claudeControl.connected
+            text: qsTr("STOP")
+            font.bold: true
+            Material.background: "#F44336"
+            Material.foreground: "white"
+            onClicked: claudeControl.stopNoise()
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Generator off")
+        }
+
+        Label {
+            Layout.alignment: Qt.AlignHCenter
+            visible: text.length > 0
+            text: claudeControl.noiseText
+        }
+
+        Button {
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            visible: !claudeChat.visible
+            text: qsTr("Chat with Claude")
+            flat: true
+            // a question would otherwise go unnoticed
+            highlighted: claudeChat.question.id !== undefined
+            onClicked: claudeChat.visible = true
+            ToolTip.visible: hovered
+            ToolTip.text: "Ctrl+J"
+        }
+
         TargetTrace {
             visible: targetTraceModel.show
         }

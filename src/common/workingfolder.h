@@ -27,6 +27,7 @@ public:
     static QString logFilePath();
     static QString autosaveFilePath();
     static QString settingsFilePath();
+    static QString controlFilePath();
 
 private:
     workingfolder() = default;

@@ -121,6 +121,15 @@ public:
 
     QUuid uuid() const;
 
+    // the setters only queue the new value, this waits until the generator thread has taken it over
+    void waitForSetters();
+
+    //! see GeneratorThread::setFade
+    void setFade(float dB, int validMs = 0)
+    {
+        m_thread.setFade(dB, validMs);
+    }
+
 signals:
     void enabledChanged(bool);
     void typeChanged();

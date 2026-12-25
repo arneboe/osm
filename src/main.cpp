@@ -42,6 +42,11 @@
 #include "filesystem/dialog.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
+#include "control/chat.h"
+#include "control/controlserver.h"
+#include "control/limits.h"
+#include "control/noise.h"
+#include "control/webpage.h"
 #include "chart/meterplot.h"
 
 #ifdef GRAPH_METAL
@@ -89,6 +94,7 @@ int main(int argc, char *argv[])
     audio::Client::getInstance();
     auto generator = std::make_shared<Generator>(settings.getGroup("generator"));
     Shared::SourceList sourceList = std::make_shared<SourceList>();
+    control::Limits limits(sourceList); // before the autosaver, which loads the last project
     AutoSaver autoSaver(settings.getGroup("autosaver"), sourceList);
     auto t = new TargetTrace(settings.getGroup("targettrace"));
     auto notifier = Notifier::getInstance();
@@ -97,6 +103,15 @@ int main(int argc, char *argv[])
     client.setSourceList(sourceList);
     auto server = remote::Server(generator);
     server.setSourceList(sourceList);
+
+    control::Noise noise(generator, &limits);
+    control::ControlServer controlServer(settings.getGroup("claudeControl"), sourceList);
+    controlServer.addTarget("generator", generator.get());
+    controlServer.addTarget("target", t);
+    controlServer.addTarget("appearance", &appearence);
+    controlServer.addTarget("limits", &limits);
+    controlServer.setNoise(&noise);
+    control::Chat chat(settings.getGroup("claudeControl"));
 
     qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
     qmlRegisterType<Chart::VariableChart>("OpenSoundMeter", 1, 0, "VariableChart");
@@ -112,6 +127,7 @@ int main(int argc, char *argv[])
     qmlRegisterUncreatableType<Shared::Source>("OpenSoundMeter", 1, 0, "SourceShared",
                                                QStringLiteral("SourceShared should not be created in QML"));
     qmlRegisterType<Settings>("Settings", 1, 0, "Settings");
+    qmlRegisterType<control::WebPage>("Claude", 1, 0, "WebPage");
     qmlRegisterType<Appearance>("OpenSoundMeter", 1, 0, "Appearance");
     qmlRegisterType<Notifier>("OpenSoundMeter", 1, 0, "Notifier");
     qmlRegisterType<Chart::MeterPlot>("OpenSoundMeter", 1, 0, "MeterPlot");
@@ -136,10 +152,16 @@ int main(int argc, char *argv[])
 
     engine.rootContext()->setContextProperty("remoteServer", &server);
     engine.rootContext()->setContextProperty("remoteClient", &client);
+    engine.rootContext()->setContextProperty("claudeControl", &controlServer);
+    engine.rootContext()->setContextProperty("claudeLimits", &limits);
+    engine.rootContext()->setContextProperty("claudeChat", &chat);
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
 
     if (engine.rootObjects().isEmpty())
         return -1;
+
+    controlServer.setWindow(engine.rootObjects().first());
+    controlServer.start();
 
     return QApplication::exec();
 }

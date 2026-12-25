@@ -44,6 +44,7 @@ Item {
 
          Chart {
              id: first
+             objectName: "chart1"
              Layout.fillWidth: true
              Layout.minimumHeight: sv.minimunHeight
              Layout.preferredWidth: parent.width
@@ -60,6 +61,7 @@ Item {
 
          Chart {
              id: second
+             objectName: "chart2"
              visible: chartsLayout.count > 1
              Layout.fillWidth: true
              Layout.minimumHeight: sv.minimunHeight
@@ -76,6 +78,7 @@ Item {
 
          Chart {
              id: third
+             objectName: "chart3"
              visible: chartsLayout.count > 2
              Layout.fillWidth: true
              Layout.minimumHeight: sv.minimunHeight

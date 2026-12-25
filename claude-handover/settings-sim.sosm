@@ -1,0 +1,5 @@
+[generator]
+channels=0, 1
+type=0
+gain=-12
+deviceId=sim

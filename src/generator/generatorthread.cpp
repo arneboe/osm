@@ -19,6 +19,9 @@
 #include <QVariant>
 
 #include "generatorthread.h"
+
+#include <chrono>
+#include <cmath>
 #include "audio/client.h"
 #include "notifier.h"
 
@@ -62,6 +65,24 @@ GeneratorThread::~GeneratorThread()
     for (auto &m_source : m_sources) {
         m_source->close();
     }
+}
+
+static qint64 steadyMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+void GeneratorThread::setFade(float dB, int validMs)
+{
+    m_fadeValidUntil = validMs > 0 ? steadyMs() + validMs : 0;
+    m_fade = dB == 0.f ? 1.f : std::pow(10.f, dB / 20.f);
+}
+
+float GeneratorThread::fadeFactor() const
+{
+    auto until = m_fadeValidUntil.load();
+    return until > 0 && steadyMs() > until ? 0.f : m_fade.load();
 }
 
 GeneratorThread *GeneratorThread::getInstance()

@@ -67,5 +67,9 @@
         <file alias="source/Equalizer.qml">qml/source/Equalizer.qml</file>
         <file alias="source/EqualizerProperties.qml">qml/source/EqualizerProperties.qml</file>
         <file alias="EQPoints.qml">qml/EQPoints.qml</file>
+        <file alias="claude/SettingsWindow.qml">qml/claude/SettingsWindow.qml</file>
+        <file alias="claude/ChatPanel.qml">qml/claude/ChatPanel.qml</file>
+        <file alias="claude/ClaudePage.qml">qml/claude/ClaudePage.qml</file>
+        <file alias="claude/LimitsPage.qml">qml/claude/LimitsPage.qml</file>
     </qresource>
 </RCC>

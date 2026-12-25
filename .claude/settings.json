@@ -1,0 +1,6 @@
+{
+  "enabledMcpjsonServers": ["osm"],
+  "permissions": {
+    "allow": ["mcp__osm"]
+  }
+}
