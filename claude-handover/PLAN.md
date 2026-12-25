@@ -300,7 +300,15 @@ Coherence stays the first check. Because of these points, the bridge adds two mo
 - **Measure the noise floor first** with the generator off. This gives the signal-to-noise ratio per band. Error caused by noise: about 0.4 dB at 10 dB SNR, 0.14 dB at 15 dB. Below 10 dB a band is not used, and EQ needs 15 dB.
 - **Take several independent recordings**, spaced at least one window length apart. Their spread shows the real uncertainty.
 
-Windows also needs attention: OSM uses WASAPI in shared mode. Input and output must run at the same sample rate, audio enhancements must be off, and **Windows notification sounds must not be able to reach the PA**.
+Windows also needs attention: OSM uses WASAPI in shared mode. Input and output must run at the same sample rate, and **Windows notification sounds must not be able to reach the PA**.
+
+**Windows' effects are bypassed** (found and fixed on 2026-12-25): Windows 11 runs noise suppression for voice on inputs. It removed pink noise by about 80 dB while Windows' own level meter still showed the signal. OSM now opens all WASAPI devices in raw mode. Focusrite's driver doesn't support that (OSM logs a warning), but the signal arrives unchanged with it. Sign of the problem with another driver: Windows shows a level and OSM almost none. Then switch off the enhancements in Windows.
+
+**Use ASIO where the interface has a driver for it** (since 2026-12-25, `build.cmd` loads the SDK from Steinberg, GPLv3). For the Scarlett: install Focusrite's driver, then select "Focusrite USB ASIO" for the generator and the measurement. Advantages: no Windows mixer, and a constant delay.
+
+**The Scarlett must not be the default output of Windows.** Installing Focusrite's driver makes it the default, and then every program can play into the PA, also while OSM uses ASIO. Check this before every session.
+
+**With WASAPI, the internal loop is not a time reference.** Its delay changes with every start of the noise (measured: 74.5, 146.6 and 76.6 ms, with Focusrite's driver 254 and 320 ms), because output and input are started separately. With ASIO it was 732 samples (15.25 ms at 48 kHz) at three starts out of three. The reference for delays, alignment and comparing phase stays a cable to the second input: both inputs belong to the same stream, whatever the driver does.
 
 ### Sanity checks
 | Check | Detects |
@@ -388,7 +396,9 @@ Tests: `npm test` in `bridge/` (without OSM), `npm run test:chat` (real Claude i
 
 The level is exact: through OSM's internal loop, a sine at -20 dBFS peak reads -23.01 dB RMS and white noise -24.77 dB, as calculated.
 
-**Still open for "done":** a measurement with interface and cable, and Claude explaining a real trace. The limit for the level at the mic is stored, but not enforced yet; it needs a level-calibrated mic (phase 4).
+**First real measurement 2026-12-25**, Scarlett 2i2 at 44.1 kHz, output 1 by a split cable to input 2 and DSP input 1, amps off, internal loop as reference: +2.2 dB, flat within about 0.1 dB from 20 Hz to 16 kHz (1/3 octave), coherence at least 0.99, 55 dB between signal and noise floor, no measurable crosstalk to input 1. Over ASIO at 48 kHz the curve is the same (+2.2 dB, 2.32 dB at 16-20 kHz).
+
+**Still open:** the limit for the level at the mic is stored, but not enforced yet; it needs a level-calibrated mic (phase 4).
 
 A cable from output to input is enough for testing. Amps and speakers are best left disconnected until phase 4 has passed. Before deleting traces or opening a session that replaces the current one, the bridge saves the current session.
 

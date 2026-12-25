@@ -236,6 +236,22 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
               nullptr,
               "Activate IAudioClient");
 
+    // Without raw mode Windows runs its effects on the signal, e.g. the noise suppression
+    // for voice on inputs: it removes measurement noise almost completely.
+    // Has to be set before GetMixFormat: the effects can also change the sample rate.
+    IAudioClient2 *client2 = nullptr;
+    if (checkStatus(client->QueryInterface(__uuidof(IAudioClient2), reinterpret_cast<void **>(&client2)),
+                    "IAudioClient2")) {
+        AudioClientProperties properties = {};
+        properties.cbSize = sizeof(properties);
+        properties.eCategory = AudioCategory_Other;
+        properties.Options = AUDCLNT_STREAMOPTIONS_RAW;
+        if (!checkStatus(client2->SetClientProperties(&properties), "raw mode")) {
+            qWarning() << "raw mode is not supported, Windows can change the signal of" << id;
+        }
+        client2->Release();
+    }
+
     WAVEFORMATEX *p_waveFormat = nullptr;
     Format streamFormat = format;
     checkCall(client->GetMixFormat(&p_waveFormat), nullptr, "GitMixFormat");

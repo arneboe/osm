@@ -9,6 +9,8 @@ set "APP=%SRC%\app"
 if not defined QT set "QT=C:\Qt\5.15.2\msvc2019_64"
 if not defined OUT set "OUT=%LOCALAPPDATA%\osm-build"
 set "WEBVIEW2_VERSION=1.0.4443.33"
+set "ASIO_VERSION=2.3.5_2026-12-10"
+set "ASIO_SHA256=ef5c3d2d6ce0ee83adfd90dad9fc1c77a7e0e82e46218312ff610919503d8da6"
 set "MISSING="
 
 if not defined VS for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -products * -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2^>nul`) do set "VS=%%i"
@@ -33,11 +35,22 @@ node -e "const [a,b]=process.versions.node.split('.');process.exit(a>22||(a==22&
 
 if not exist "%OUT%" mkdir "%OUT%"
 if not defined WEBVIEW2_SDK set "WEBVIEW2_SDK=%OUT%\webview2-%WEBVIEW2_VERSION%"
-if exist "%WEBVIEW2_SDK%\build\native\include\WebView2.h" goto compile
+if exist "%WEBVIEW2_SDK%\build\native\include\WebView2.h" goto asio
 echo Loading the WebView2 SDK from Microsoft
-curl -sSfL -o "%OUT%\webview2.zip" https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/%WEBVIEW2_VERSION% || exit /b 1
+curl -sSfL --retry 4 --retry-all-errors -o "%OUT%\webview2.zip" https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/%WEBVIEW2_VERSION% || exit /b 1
 if not exist "%WEBVIEW2_SDK%" mkdir "%WEBVIEW2_SDK%"
 "%SystemRoot%\System32\tar.exe" -xf "%OUT%\webview2.zip" -C "%WEBVIEW2_SDK%" || exit /b 1
+
+:asio
+if not defined ASIO_SDK set "ASIO_SDK=%OUT%\asio-%ASIO_VERSION%"
+if exist "%ASIO_SDK%\common\asio.h" goto compile
+echo Loading the ASIO SDK from Steinberg
+curl -sSfL --retry 4 --retry-all-errors -o "%OUT%\asio.zip" https://download.steinberg.net/sdk_downloads/ASIO-SDK_%ASIO_VERSION%.zip || goto noasio
+certutil -hashfile "%OUT%\asio.zip" SHA256 | findstr /i "%ASIO_SHA256%" >nul || goto noasio
+if not exist "%ASIO_SDK%" mkdir "%ASIO_SDK%"
+"%SystemRoot%\System32\tar.exe" -xf "%OUT%\asio.zip" -C "%ASIO_SDK%" --strip-components 1 ASIOSDK/common ASIOSDK/host ASIOSDK/LICENSE.txt && goto compile
+:noasio
+echo The ASIO SDK could not be loaded. Open Sound Meter is built without ASIO and uses the audio devices of Windows.
 
 :compile
 echo Building Open Sound Meter, the first time takes a few minutes
@@ -56,6 +69,8 @@ if not "%SRC: =%"=="%SRC%" (
     set "PROJECT=src"
 )
 qmake -o Makefile "%PROJECT%\OpenSoundMeter.pro" -spec win32-msvc "CONFIG+=release" "CONFIG-=debug" >"%OUT%\build.log" 2>&1 || goto failed
+rem nmake does not notice when ASIO is added or missing
+if exist release\client.obj del release\client.obj
 nmake /nologo >>"%OUT%\build.log" 2>&1 || goto failed
 
 if not exist "%APP%" mkdir "%APP%"

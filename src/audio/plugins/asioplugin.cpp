@@ -21,6 +21,9 @@
 #include <limits>
 #include <QMetaType>
 
+// used by ASIOExit() of the SDK
+extern AsioDrivers *asioDrivers;
+
 namespace audio {
 
 namespace asioCallbacks {
@@ -44,6 +47,7 @@ ASIOPlugin::ASIOPlugin() : Plugin(), m_bufferSize(0),
         return;
     }
     asioCallbacks::currentPlugin = this;
+    asioDrivers = &m_drivers;
 
     qRegisterMetaType<const QVector<float> &>();
     connect(this, &ASIOPlugin::runInputProcessing, this, [this](const QVector<float> &buffer) {
@@ -62,6 +66,7 @@ ASIOPlugin::~ASIOPlugin()
     m_workingThread.quit();
     m_workingThread.wait();
     stopCurrentDevice();
+    asioDrivers = nullptr;
     asioCallbacks::currentPlugin = nullptr;
 }
 
@@ -110,7 +115,7 @@ void ASIOPlugin::loadDeviceList()
         }
         info.setDefaultSampleRate(sr);
 
-        long inputCount = 0, outputCount = 0;
+        ASIOInt32 inputCount = 0, outputCount = 0;
         auto hr = ASIOGetChannels(&inputCount, &outputCount);
         if (hr != ASE_OK) {
             that->m_drivers.removeCurrentDriver();
@@ -253,10 +258,10 @@ bool ASIOPlugin::startDevice(const DeviceInfo::Id &id)
     checkASIOCall(initReult, false, "ASIOInit " + m_currentDevice);
 
     struct bufferSizes {
-        long min;
-        long max;
-        long preferd;
-        long granularity;
+        ASIOInt32 min;
+        ASIOInt32 max;
+        ASIOInt32 preferd;
+        ASIOInt32 granularity;
     } bufferSizes;
     checkASIOCall(ASIOGetBufferSize(&bufferSizes.min, &bufferSizes.max, &bufferSizes.preferd, &bufferSizes.granularity),
                   false, "ASIOGetBufferSize");
@@ -340,10 +345,8 @@ void ASIOPlugin::processInputStreams(const QVector<float> &buffer)
 
 void ASIOPlugin::processOutputStreams()
 {
-    if (!m_outputCallbacks.size()) {
-        std::fill(m_outputBuffer.begin(), m_outputBuffer.end(), 0.f);
-        return;
-    }
+    // silence if a stream delivers nothing, otherwise the last buffer would be repeated
+    std::fill(m_outputBuffer.begin(), m_outputBuffer.end(), 0.f);
     for (auto it = m_outputCallbacks.begin(); it != m_outputCallbacks.end();) {
         if (Q_UNLIKELY(!it.key()->active())) {
             it.key()->deleteLater();
@@ -440,7 +443,7 @@ template<> inline void getSample<double>(void *data, float *value, size_t channe
     float v = static_cast<float>(*pData);
     memmove(value + channelNumber + sampleNumber * channelsPerFrame, &v, sizeof(float));
 }
-ASIOTime *ASIOPlugin::processBuffers(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess)
+ASIOTime *ASIOPlugin::processBuffers(ASIOTime *params, ASIOInt32 doubleBufferIndex, ASIOBool directProcess)
 {
     if (!directProcess) {
         return nullptr;
@@ -513,7 +516,7 @@ ASIOTime *ASIOPlugin::processBuffers(ASIOTime *params, long doubleBufferIndex, A
 }
 
 namespace asioCallbacks {
-void bufferSwitch(long doubleBufferIndex, ASIOBool directProcess)
+void bufferSwitch(ASIOInt32 doubleBufferIndex, ASIOBool directProcess)
 {
     ASIOTime  timeInfo;
     memset (&timeInfo, 0, sizeof (timeInfo));
@@ -530,14 +533,14 @@ void sampleRateDidChange(ASIOSampleRate sRate)
         currentPlugin->sampleRateDidChange(sRate);
     }
 };
-long asioMessage(long selector, long value, void *message, double *opt)
+ASIOInt32 asioMessage(ASIOInt32 selector, ASIOInt32 value, void *message, double *opt)
 {
     Q_UNUSED(message)
     Q_UNUSED(opt)
-    long ret = 0;
+    ASIOInt32 ret = 0;
     switch (selector) {
     case kAsioSelectorSupported: {
-        QList<long> values = {
+        QList<ASIOInt32> values = {
             kAsioResetRequest,
             kAsioEngineVersion,
             kAsioResyncRequest,
@@ -569,7 +572,7 @@ long asioMessage(long selector, long value, void *message, double *opt)
     }
     return ret;
 };
-ASIOTime *bufferSwitchTimeInfo(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess)
+ASIOTime *bufferSwitchTimeInfo(ASIOTime *params, ASIOInt32 doubleBufferIndex, ASIOBool directProcess)
 {
     if (currentPlugin) {
         return currentPlugin->processBuffers(params, doubleBufferIndex, directProcess);

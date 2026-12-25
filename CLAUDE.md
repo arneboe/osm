@@ -13,6 +13,7 @@ Fork of Open Sound Meter (Qt 5.15, C++, QML). The goal: Arne runs OSM on a lapto
 
 ## In the club
 - On a new computer: `build.cmd`, then `Start OSM.cmd`. The `osm` MCP server (`.mcp.json`) only reaches OSM on the same computer.
+- Select the ASIO driver of the interface for generator and measurement. Make sure the interface is not the default output of Windows, otherwise other programs can play into the PA.
 - Before the first noise, ask which amps and speakers are connected if you don't know it.
 - Arne usually writes from the chat panel in OSM (Ctrl+J), where he sees this chat through Remote Control. Keep answers readable in a narrow column.
 

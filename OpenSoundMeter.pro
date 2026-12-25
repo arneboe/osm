@@ -364,27 +364,34 @@ win32 {
         LIBS += $$WEBVIEW2/build/native/x64/WebView2LoaderStatic.lib user32.lib version.lib advapi32.lib
     }
 
-    exists($$PWD/../asiosdk/*) {
+    # SDK: https://www.steinberg.net/asiosdk (unpacked), in ASIO_SDK or next to this folder
+    ASIO = $$(ASIO_SDK)
+    isEmpty(ASIO): ASIO = $$PWD/../asiosdk
+    exists($$ASIO/common/asio.h) {
         DEFINES += USE_ASIO
         message("Add ASIO driver Support")
 
         INCLUDEPATH += \
-            $$PWD/../asiosdk/common \
-            $$PWD/../asiosdk/host \
-            $$PWD/../asiosdk/host/pc
+            $$ASIO \
+            $$ASIO/common \
+            $$ASIO/host \
+            $$ASIO/host/pc
 
         HEADERS += \
             src/audio/plugins/asioplugin.h \
-            $$PWD/../asiosdk/common/asio.h \
-            $$PWD/../asiosdk/common/asiosys.h \
-            $$PWD/../asiosdk/host/asiodrivers.h \
-            $$PWD/../asiosdk/host/pc/asiolist.h
+            $$ASIO/common/asio.h \
+            $$ASIO/common/asiosys.h \
+            $$ASIO/host/asiodrivers.h \
+            $$ASIO/host/pc/asiolist.h
+
+        ASIO_SOURCES = \
+            $$ASIO/common/asio.cpp \
+            $$ASIO/host/asiodrivers.cpp
 
         SOURCES += \
+            src/audio/plugins/asiolist.cpp \
             src/audio/plugins/asioplugin.cpp \
-            $$PWD/../asiosdk/common/asio.cpp \
-            $$PWD/../asiosdk/host/asiodrivers.cpp \
-            $$PWD/../asiosdk/host/pc/asiolist.cpp
+            $$ASIO_SOURCES
 
         LIBS += Advapi32.lib
     }
@@ -625,4 +632,6 @@ pvs_studio.output = true
 pvs_studio.args = --dump-files
 pvs_studio.cxxflags = -std=c++1z
 pvs_studio.sources = $${SOURCES}
+# its rules only work for files in this folder
+pvs_studio.sources -= $${ASIO_SOURCES}
 include(PVS-Studio.pri)
