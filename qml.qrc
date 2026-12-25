@@ -70,6 +70,7 @@
         <file alias="claude/SettingsWindow.qml">qml/claude/SettingsWindow.qml</file>
         <file alias="claude/ChatPanel.qml">qml/claude/ChatPanel.qml</file>
         <file alias="claude/ClaudePage.qml">qml/claude/ClaudePage.qml</file>
+        <file alias="claude/ApprovalWindow.qml">qml/claude/ApprovalWindow.qml</file>
         <file alias="claude/LimitsPage.qml">qml/claude/LimitsPage.qml</file>
         <file alias="dsp/ChannelList.qml">qml/dsp/ChannelList.qml</file>
         <file alias="dsp/ChannelRow.qml">qml/dsp/ChannelRow.qml</file>

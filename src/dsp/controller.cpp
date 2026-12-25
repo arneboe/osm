@@ -34,6 +34,7 @@
 
 #include "common/settings.h"
 #include "common/workingfolder.h"
+#include "control/approval.h"
 #include "control/noise.h"
 #include "dsp/mini4x4.h"
 #include "dsp/response.h"
@@ -309,6 +310,18 @@ void Controller::refresh()
 
 /// Operations
 
+//! an exception becomes the answer of the operation
+static void attempt(const Controller::Reply &end, const std::function<void()> &action)
+{
+    try {
+        action();
+    } catch (const control::NeedsApproval &question) {
+        end({{"approval", QJsonArray::fromStringList(question.actions())}}, QString::fromUtf8(question.what()));
+    } catch (const std::exception &error) {
+        end({}, QString::fromUtf8(error.what()));
+    }
+}
+
 void Controller::enqueue(const Reply &reply, std::function<void(const Reply &)> operation)
 {
     m_queue.enqueue([this, reply, operation = std::move(operation)]() {
@@ -319,11 +332,9 @@ void Controller::enqueue(const Reply &reply, std::function<void(const Reply &)> 
             }
             next();
         };
-        try {
+        attempt(end, [&]() {
             operation(end);
-        } catch (const std::exception &error) {
-            end({}, QString::fromUtf8(error.what()));
-        }
+        });
     });
     next();
 }
@@ -383,9 +394,9 @@ void Controller::requirePreset(int number) const
     }
 }
 
-void Controller::change(Who who, const QString &reason, const Prepare &prepare, const Reply &reply)
+void Controller::change(Who who, const QString &reason, const Prepare &prepare, const Reply &reply, const QStringList &approved)
 {
-    enqueue(reply, [this, who, reason, prepare](const Reply & end) {
+    enqueue(reply, [this, who, reason, prepare, approved](const Reply & end) {
         requireConnection();
         auto wanted  = prepare(m_state);
         auto rounded = m_device->rounded(wanted);
@@ -395,14 +406,18 @@ void Controller::change(Who who, const QString &reason, const Prepare &prepare, 
             state::set(target, change.path, state::get(rounded, change.path));
         }
         auto changes = state::diff(m_state, target);
-        check(who, changes, target);
+        check(who, changes, target, approved);
         if (changes.isEmpty()) {
             end({{"changes", QJsonArray()}, {"note", "nothing to change, the DSP already has these values"}}, {});
             return;
         }
 
-        auto write = [this, who, reason, target, end](bool noiseStopped) {
-            auto limiterAllowed = who != Who::Claude || m_limiterUnlocked;
+        // the check above has made sure that the user has allowed it. The driver refuses a limiter which is not in the list
+        auto limiterAllowed = std::any_of(changes.begin(), changes.end(), [](const state::Change & change) {
+            return change.path.contains(".limiter.");
+        });
+        auto hint  = who == Who::Claude ? unknownLimits(changes) : QString();
+        auto write = [this, who, reason, target, limiterAllowed, hint, end](bool noiseStopped) {
             run([from = m_state, target, limiterAllowed](Device & device) {
                 QJsonObject result;
                 try {
@@ -411,7 +426,7 @@ void Controller::change(Who who, const QString &reason, const Prepare &prepare, 
                     result["error"] = QString::fromUtf8(error.what());
                 }
                 return readState(device, result);
-            }, [this, who, reason, target, noiseStopped, end](const QJsonObject & result, const QString & error) {
+            }, [this, who, reason, target, noiseStopped, hint, end](const QJsonObject & result, const QString & error) {
                 if (!error.isEmpty()) {
                     end({}, error + ". It is not known which of the changes have arrived");
                     return;
@@ -421,6 +436,9 @@ void Controller::change(Who who, const QString &reason, const Prepare &prepare, 
                 answer["id"]      = m_lastId;
                 if (noiseStopped) {
                     answer["noise"] = "was stopped before the change, start it again if you need it";
+                }
+                if (!hint.isEmpty()) {
+                    answer["note"] = hint;
                 }
                 auto missing = state::diff(target, m_state);
                 if (!missing.isEmpty()) {
@@ -446,9 +464,9 @@ void Controller::change(Who who, const QString &reason, const Prepare &prepare, 
     });
 }
 
-void Controller::recall(Who who, int number, const QString &reason, const Reply &reply)
+void Controller::recall(Who who, int number, const QString &reason, const Reply &reply, const QStringList &approved)
 {
-    enqueue(reply, [this, who, number, reason](const Reply & end) {
+    enqueue(reply, [this, who, number, reason, approved](const Reply & end) {
         requireConnection();
         auto recallNow = [this, who, number, reason, end](bool noiseStopped) {
             run([number](Device & device) {
@@ -472,9 +490,6 @@ void Controller::recall(Who who, int number, const QString &reason, const Reply 
                 end(answer, {});
             });
         };
-        if (number == 0 && who == Who::Claude) {
-            throw Error("the content of the factory preset cannot be checked before, only the user can recall it");
-        }
         if (number != 0) {
             requirePreset(number);
             if (m_presets[number - 1].isEmpty()) {
@@ -485,34 +500,40 @@ void Controller::recall(Who who, int number, const QString &reason, const Reply 
             recallNow(false);
             return;
         }
-        content(number, [this, who, recallNow, end](const QJsonObject & content, const QString & error) {
-            try {
-                if (!error.isEmpty()) {
-                    throw Error(error + ", so limiter and crossover cannot be checked before. Ask the user to recall it in the DSP window");
+        auto check = [this, who, number, approved, recallNow, end](const QJsonObject & content, const QString & error) {
+            attempt(end, [&]() {
+                if (error.isEmpty()) {
+                    this->check(who, state::diff(m_state, content), content, approved);
+                } else {
+                    auto name = number == 0 ? tr("the factory preset") : tr("preset %1 \"%2\"").arg(number).arg(m_presets[number - 1]);
+                    control::NeedsApproval::require({tr("Recall %1. OSM does not know its content: limiter, crossover and levels may change")
+                                                     .arg(name)}, approved);
                 }
-                check(who, state::diff(m_state, content), content);
-            } catch (const std::exception &e) {
-                end({}, QString::fromUtf8(e.what()));
-                return;
-            }
-            quiet(recallNow);
-        });
+                quiet(recallNow);
+            });
+        };
+        if (number == 0 && !m_known.contains(0)) {
+            check({}, "unknown");
+        } else {
+            content(number, check);
+        }
     });
 }
 
-void Controller::store(Who who, int number, const QString &name, const Reply &reply)
+void Controller::store(Who who, int number, const QString &name, const Reply &reply, const QStringList &approved)
 {
-    enqueue(reply, [this, who, number, name = name.trimmed()](const Reply & end) {
+    enqueue(reply, [this, who, number, name = name.trimmed(), approved](const Reply & end) {
         requireConnection();
         requirePreset(number);
         auto length = m_description.value("presetName").toInt();
         if (name.isEmpty() || name.size() > length) {
             throw Error(QString("the preset needs a name with at most %1 characters").arg(length));
         }
-        auto old = m_presets[number - 1];
+        auto old   = m_presets[number - 1];
+        auto known = m_known.contains(number) || m_description.value("canReadPresets").toBool();
         if (who == Who::Claude && !old.isEmpty() && number != resultPreset()) {
-            throw Error(QString("preset %1 \"%2\" belongs to the user. Use a free one, or ask the user to select it for the results "
-                                "in the DSP window").arg(number).arg(old));
+            auto action = tr("Overwrite preset %1 \"%2\" with the current settings").arg(number).arg(old);
+            control::NeedsApproval::require({known ? action : action + tr(". Its old content is lost, OSM cannot read it")}, approved);
         }
         auto storeNow = [this, number, name, end](const QString & saved) {
             run([number, name](Device & device) {
@@ -533,7 +554,7 @@ void Controller::store(Who who, int number, const QString &name, const Reply &re
                 end(answer, {});
             });
         };
-        if (old.isEmpty() || !(m_known.contains(number) || m_description.value("canReadPresets").toBool())) {
+        if (old.isEmpty() || !known) {
             storeNow({});
             return;
         }
@@ -621,16 +642,16 @@ void Controller::setPresets(const QJsonObject &data)
 
 /// Checks
 
-void Controller::check(Who who, const QVector<state::Change> &changes, const QJsonObject &target) const
+void Controller::check(Who who, const QVector<state::Change> &changes, const QJsonObject &target, const QStringList &approved) const
 {
     if (who != Who::Claude) {
         return;
     }
+    QStringList actions;
     QMap<int, QPair<bool, bool>> filters;
     for (const auto &change : changes) {
-        if (change.path.contains(".limiter.") && !m_limiterUnlocked) {
-            throw Error(QString("this would change the limiter (%1: %2 -> %3). It is locked, only the user can unlock it in the DSP "
-                                "window").arg(change.path, state::text(change.from), state::text(change.to)));
+        if (change.path.contains(".limiter.")) {
+            actions.append(QString("%1: %2 → %3").arg(label(change.path), state::text(change.from), state::text(change.to)));
         }
         auto &filter = filters[state::channel(change.path)];
         filter.first  |= change.path.contains(".highPass.");
@@ -638,9 +659,28 @@ void Controller::check(Who who, const QVector<state::Change> &changes, const QJs
     }
     for (auto it = filters.begin(); it != filters.end(); ++it) {
         auto output = target["outputs"].toArray().at(it.key()).toObject();
-        m_speakers->check(it.key() + 1, it->first ? output["highPass"].toObject() : QJsonObject(),
-                          it->second ? output["lowPass"].toObject() : QJsonObject());
+        actions += m_speakers->exceeded(it.key() + 1, it->first ? output["highPass"].toObject() : QJsonObject(),
+                                        it->second ? output["lowPass"].toObject() : QJsonObject());
     }
+    control::NeedsApproval::require(actions, approved);
+}
+
+QString Controller::unknownLimits(const QVector<state::Change> &changes) const
+{
+    QStringList list;
+    for (const auto &change : changes) {
+        auto highPass = change.path.contains(".highPass.");
+        if (!highPass && !change.path.contains(".lowPass.")) {
+            continue;
+        }
+        auto output = state::channel(change.path) + 1;
+        auto text   = QString("%1 of output %2").arg(highPass ? "high pass" : "low pass").arg(output);
+        if (!m_speakers->output(output).contains(highPass ? "highPassMin" : "lowPassMax") && !list.contains(text)) {
+            list.append(text);
+        }
+    }
+    return list.isEmpty() ? QString() : "the limit of the speaker is unknown for: " + list.join(", ")
+           + ". If a speaker is connected, ask for its model or limit (dsp_speaker) before there is signal on it";
 }
 
 void Controller::checkValue(const QString &path, const QJsonValue &value) const
@@ -759,27 +799,10 @@ Controller::Prepare Controller::undone(int id) const
     };
 }
 
-QJsonObject Controller::withLimitersOf(QJsonObject state, const QJsonObject &source, Who who) const
+Controller::Prepare Controller::before(int id) const
 {
-    if (who != Who::Claude || m_limiterUnlocked) {
-        return state;
-    }
-    auto outputs = state["outputs"].toArray();
-    for (int i = 0; i < outputs.size(); ++i) {
-        auto output = outputs[i].toObject();
-        if (output.contains("limiter")) {
-            output["limiter"] = source["outputs"].toArray().at(i).toObject().value("limiter");
-            outputs[i] = output;
-        }
-    }
-    state["outputs"] = outputs;
-    return state;
-}
-
-Controller::Prepare Controller::before(int id, Who who) const
-{
-    return [this, id, who](const QJsonObject & current) {
-        return withLimitersOf(entry(id).before, current, who);
+    return [this, id](const QJsonObject &) {
+        return entry(id).before;
     };
 }
 
@@ -813,9 +836,9 @@ QString Controller::writeBackup(const QString &what, const QJsonObject &state, c
     return name;
 }
 
-Controller::Prepare Controller::backup(const QString &name, Who who) const
+Controller::Prepare Controller::backup(const QString &name) const
 {
-    return [this, name, who](const QJsonObject & current) {
+    return [this, name](const QJsonObject &) {
         QFile file(backupFolder() + "/" + name);
         if (!backups().contains(name) || !file.open(QIODevice::ReadOnly)) {
             throw Error("there is no backup " + name);
@@ -825,9 +848,8 @@ Controller::Prepare Controller::backup(const QString &name, Who who) const
             throw Error("this backup is from another device: " + data["device"].toString());
         }
         // the raw data do not depend on how a former version has understood them
-        auto raw   = QByteArray::fromHex(data["raw"].toString().toLatin1());
-        auto state = raw.isEmpty() ? data["state"].toObject() : m_device->fromRaw(raw);
-        return withLimitersOf(state, current, who);
+        auto raw = QByteArray::fromHex(data["raw"].toString().toLatin1());
+        return raw.isEmpty() ? data["state"].toObject() : m_device->fromRaw(raw);
     };
 }
 
@@ -882,7 +904,7 @@ void Controller::undo(int id)
 
 void Controller::goBack(int id)
 {
-    change(Who::User, tr("Back to an earlier state"), before(id, Who::User), forUser());
+    change(Who::User, tr("Back to an earlier state"), before(id), forUser());
 }
 
 void Controller::recallPreset(int number)
@@ -897,7 +919,7 @@ void Controller::storePreset(int number, const QString &name)
 
 void Controller::restore(const QString &name)
 {
-    change(Who::User, tr("Backup restored: %1").arg(name), backup(name, Who::User), forUser());
+    change(Who::User, tr("Backup restored: %1").arg(name), backup(name), forUser());
 }
 
 void Controller::backUp()
@@ -925,14 +947,6 @@ void Controller::setResultPreset(int number)
 {
     m_settings->setValue("resultPreset", number);
     emit presetsChanged();
-}
-
-void Controller::setLimiterUnlocked(bool unlocked)
-{
-    if (m_limiterUnlocked != unlocked) {
-        m_limiterUnlocked = unlocked;
-        emit limiterUnlockedChanged();
-    }
 }
 
 QVariantMap Controller::proposal() const
@@ -1110,7 +1124,7 @@ QJsonArray Controller::news()
     return list;
 }
 
-void Controller::request(const QString &method, const QJsonObject &params, const Reply &answer)
+void Controller::request(const QString &method, const QJsonObject &params, const QStringList &approved, const Reply &answer)
 {
     Reply reply = [this, answer](QJsonObject result, const QString & error) {
         if (error.isEmpty()) {
@@ -1129,8 +1143,7 @@ void Controller::request(const QString &method, const QJsonObject &params, const
     if (method == "dsp_state") {
         QJsonObject speakers = QJsonObject::fromVariantMap(m_speakers->outputs());
         QJsonObject result {
-            {"connected", m_connected}, {"status", statusText()}, {"deviceType", deviceType()}, {"speakers", speakers},
-            {"limiterUnlocked", m_limiterUnlocked}
+            {"connected", m_connected}, {"status", statusText()}, {"deviceType", deviceType()}, {"speakers", speakers}
         };
         if (m_connected) {
             result["state"]        = m_state;
@@ -1154,18 +1167,19 @@ void Controller::request(const QString &method, const QJsonObject &params, const
                 clearProposal();
             }
             reply(result, error);
-        });
+        }, approved);
     } else if (method == "dsp_undo") {
-        change(Who::Claude, reason.isEmpty() ? tr("Undo") : reason, undone(params["id"].toInt()), reply);
+        change(Who::Claude, reason.isEmpty() ? tr("Undo") : reason, undone(params["id"].toInt()), reply, approved);
     } else if (method == "dsp_go_back") {
-        change(Who::Claude, reason.isEmpty() ? tr("Back to an earlier state") : reason, before(params["id"].toInt(), Who::Claude), reply);
+        change(Who::Claude, reason.isEmpty() ? tr("Back to an earlier state") : reason, before(params["id"].toInt()), reply, approved);
     } else if (method == "dsp_restore") {
         auto file = params["backup"].toString();
-        change(Who::Claude, tr("Backup restored: %1").arg(file), backup(file, Who::Claude), reply);
+        auto text = tr("Backup restored: %1").arg(file);
+        change(Who::Claude, reason.isEmpty() ? text : text + ": " + reason, backup(file), reply, approved);
     } else if (method == "dsp_recall") {
-        recall(Who::Claude, params["preset"].toInt(-1), reason, reply);
+        recall(Who::Claude, params["preset"].toInt(-1), reason, reply, approved);
     } else if (method == "dsp_store") {
-        store(Who::Claude, params["preset"].toInt(-1), params["name"].toString(), reply);
+        store(Who::Claude, params["preset"].toInt(-1), params["name"].toString(), reply, approved);
     } else if (method == "dsp_read_preset") {
         enqueue(reply, [this, number = params["preset"].toInt(-1)](const Reply & end) {
             requireConnection();
@@ -1180,15 +1194,12 @@ void Controller::request(const QString &method, const QJsonObject &params, const
         for (auto it = values.begin(); it != values.end(); ++it) {
             set(it.key(), it.value().toVariant());
         }
-        if (params.contains("unlock")) {
-            setLimiterUnlocked(params["unlock"].toBool());
-        }
         answer({{"error", m_error}}, {});
     } else if (method == "dsp_device") {
         changeDevice(params["type"].toString(), reply);
     } else {
         // these only calculate
-        try {
+        attempt(reply, [&]() {
             requireConnection();
             if (method == "dsp_curve") {
                 reply(curveFor(params), {});
@@ -1210,22 +1221,23 @@ void Controller::request(const QString &method, const QJsonObject &params, const
                 if (output < 1 || output > m_state.value("outputs").toArray().size()) {
                     throw Error(QString("there is no output %1").arg(output));
                 }
-                auto values = params["values"].toObject();
+                const auto values = params["values"].toObject();
+                QStringList actions;
                 for (auto key : {"highPassMin", "lowPassMax"}) {
                     auto old = m_speakers->output(output).value(key);
-                    if (values.contains(key) && !old.isUndefined() && old != values[key]) {
-                        throw Error(QString("%1 of output %2 is already set to %3, only the user can change it in the settings")
-                                    .arg(key).arg(output).arg(state::text(old)));
+                    if (values.contains(key) && !old.isUndefined() && old != values.value(key)) {
+                        actions.append(tr("Out %1, limit of the speaker for the %2: %3 → %4").arg(output)
+                                       .arg(QString(key) == "highPassMin" ? tr("high pass") : tr("low pass"), state::text(old),
+                                            values.value(key).isNull() ? tr("unknown") : state::text(values.value(key))));
                     }
                 }
+                control::NeedsApproval::require(actions, approved);
                 m_speakers->set(output, values);
                 reply(m_speakers->output(output), {});
             } else {
                 throw Error("unknown method: " + method);
             }
-        } catch (const std::exception &error) {
-            reply({}, QString::fromUtf8(error.what()));
-        }
+        });
     }
 }
 

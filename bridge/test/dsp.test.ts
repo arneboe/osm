@@ -2,7 +2,7 @@
 // copy of the device in memory. Never touches a real DSP, because OSM_DSP fixes the device.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -14,12 +14,51 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const near = (actual: number, expected: number, tolerance: number) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} instead of ${expected}`);
 
+// Measured at output 1 of a real 4x4 Mini on 2026-12-25, relative to the same output with all bands off.
+// type, frequency, gain, Q, then [dB, degrees] at MEASURED_AT
+const MEASURED_AT = [63, 125, 200, 315, 500, 800, 1250, 2000];
+type Measured = [string, number, number, number, [number, number][]];
+const MEASURED: Measured[] = [
+  ["peak", 500.2, 12, 2.011, [[0.23, 10.5], [1.01, 20.3], [2.53, 30.0], [6.19, 36.7], [12.01, 0.0], [6.09, -36.8], [2.52, -30.0], [0.98, -20.2]]],
+  ["peak", 500.2, 6, 2.011, [[0.11, 2.9], [0.21, 7.2], [0.64, 12.0], [2.13, 18.6], [6.0, 0], [2.08, -18.5], [0.63, -11.9], [0.21, -7.3]]],
+  ["peak", 500.2, -6, 2.011, [[-0.08, -3.6], [-0.21, -7.2], [-0.63, -11.9], [-2.13, -18.6], [-6.01, 0.0], [-2.08, 18.5], [-0.64, 12.0], [-0.22, 7.2]]],
+  ["peak", 500.2, -12, 2.011, [[-0.27, -10.8], [-0.99, -20.2], [-2.53, -30.0], [-6.2, -36.7], [-12.0, 0], [-6.09, 36.8], [-2.52, 30.0], [-0.98, 20.2]]],
+  ["peak", 500.2, 6, 8.03, [[-0.01, 0.7], [0.02, 2.0], [0.05, 3.4], [0.21, 7.2], [6.0, 0], [0.2, -7.0], [0.04, -3.3], [0.01, -1.9]]],
+  ["lowShelf", 198.52, 9, 0.712, [[8.94, -11.2], [8.48, -24.2], [6.47, -37.9], [2.87, -38.8], [0.65, -25.8], [0.1, -14.9], [0.01, -9.0], [0.0, -5.5]]],
+  ["lowShelf", 198.52, -9, 0.712, [[-8.99, 10.7], [-8.47, 24.2], [-6.48, 37.8], [-2.87, 38.8], [-0.65, 25.8], [-0.1, 14.9], [-0.02, 9.1], [0, 5.5]]],
+  ["lowShelf", 198.52, 9, 2.011, [[9.48, -4.7], [11.24, -15.2], [11.97, -66.7], [-2.01, -75.2], [-2.52, -17.6], [-0.91, -6.6], [-0.36, -3.5], [-0.14, -2.0]]],
+  ["highShelf", 500.2, 9, 0.712, [[-0.01, 7.1], [0.11, 15.0], [0.67, 26.0], [2.87, 38.8], [6.52, 37.6], [8.49, 24.0], [8.92, 14.2], [8.99, 8.4]]],
+  ["highShelf", 500.2, -9, 0.712, [[0.0, -7.6], [-0.11, -15.0], [-0.67, -26.0], [-2.87, -38.8], [-6.53, -37.6], [-8.5, -24.0], [-8.93, -14.2], [-9.0, -8.4]]],
+  ["lowPass", 500.2, 0, 0.712, [[-0.03, -10.5], [-0.01, -20.5], [-0.09, -33.8], [-0.6, -55.8], [-2.96, -90.0], [-8.76, -124.8], [-16.05, -146.2], [-24.2, -159.6]]],
+  ["highPass", 198.52, 0, 0.712, [[-20.01, 153.3], [-8.66, 124.3], [-2.89, 89.4], [-0.6, 55.8], [-0.09, 33.5], [-0.01, 20.4], [0, 12.9], [0.0, 8.0]]],
+  ["allPass1", 500.2, 0, 0.712, [[-0.02, 165.2], [-0.01, 152.0], [0.0, 136.4], [0, 115.6], [0, 90.0], [0, 64.0], [0, 43.5], [0, 27.9]]],
+  ["allPass2", 500.2, 0, 2.011, [[-0.03, -7.6], [0.01, -15.0], [0.0, -26.7], [0.01, -54.9], [0.0, 180.0], [0.0, 54.0], [0, 26.6], [0, 15.0]]],
+];
+
+// The same for the crossover: type of both filters, high pass, low pass, then [dB, degrees] at CROSSOVER_AT
+const CROSSOVER_AT = [63, 125, 250, 500, 1000, 2000, 4000, 8000];
+const CROSSOVERS: [string, number, number, [number, number][]][] = [
+  ["BW-6", 198.52, 3032.15, [[-10.39, 71.2], [-5.47, 55.4], [-2.15, 33.8], [-0.75, 12.4], [-0.61, -6.8], [-1.59, -27.6], [-4.44, -50.3], [-9.66, -69.5]]],
+  ["BL-6", 198.52, 3032.15, [[-10.4, 71.1], [-5.47, 55.5], [-2.15, 33.8], [-0.75, 12.4], [-0.61, -6.8], [-1.59, -27.6], [-4.44, -50.3], [-9.66, -69.5]]],
+  ["BW-12", 198.52, 3032.15, [[-19.94, 152.2], [-8.66, 120.8], [-1.45, 65.1], [-0.11, 20.3], [-0.06, -11.0], [-0.73, -50.3], [-6.19, -108.5], [-18.39, -148.9]]],
+  ["BL-12", 198.52, 3032.15, [[-16.55, 138.7], [-6.96, 101.3], [-1.89, 54.2], [-0.51, 18.2], [-0.4, -10.0], [-1.28, -42.8], [-5.19, -89.3], [-15.06, -134.6]]],
+  ["LR-12", 198.52, 3032.15, [[-20.82, 142.5], [-10.96, 110.9], [-4.3, 67.6], [-1.5, 24.8], [-1.21, -13.7], [-3.18, -55.2], [-8.89, -100.7], [-19.32, -139.0]]],
+  ["BW-18", 198.52, 3032.15, [[-29.94, -130.1], [-12.28, -173.2], [-0.97, 94.1], [-0.02, 28.1], [-0.01, -15.2], [-0.33, -70.8], [-8.2, -167.8], [-27.5, 133.4]]],
+  ["BL-18", 198.52, 3032.15, [[-21.96, -155.5], [-7.97, 143.5], [-1.84, 71.3], [-0.5, 23.5], [-0.39, -12.9], [-1.23, -55.9], [-5.6, -123.8], [-19.84, 161.3]]],
+  ["BW-24", 198.52, 3032.15, [[-39.89, -52.6], [-16.17, -107.4], [-0.63, 122.3], [-0.0, 36.4], [-0.0, -19.8], [-0.14, -91.2], [-10.39, 132.5], [-36.61, 56.6]]],
+  ["BL-24", 198.52, 3032.15, [[-26.65, -90.6], [-8.39, -179.6], [-1.85, 86.2], [-0.52, 28.3], [-0.41, -15.5], [-1.25, -67.4], [-5.71, -153.3], [-23.71, 99.7]]],
+  ["LR-24", 198.52, 3032.15, [[-40.09, -57.1], [-17.32, -118.3], [-2.9, 130.3], [-0.22, 40.7], [-0.11, -22.1], [-1.47, -100.6], [-12.37, 143.1], [-36.73, 62.2]]],
+];
+
 class Osm {
   readonly folder = mkdtempSync(join(tmpdir(), "osm-dsp-"));
   readonly #mcp = new Client({ name: "test", version: "1" });
   #program: ChildProcess | undefined;
   /** plays the user, only possible with a simulated device */
   readonly #direct = new OsmClient(async () => JSON.parse(readFileSync(join(this.folder, "control.json"), "utf8")));
+  direct(command: string, params: object): Promise<any> {
+    return this.#direct.request(command, params);
+  }
   user(params: object): Promise<any> {
     return this.#direct.request("dsp_test_user", params);
   }
@@ -60,6 +99,32 @@ class Osm {
   async ok(name: string, args: object = {}): Promise<any> {
     return JSON.parse(await this.text(name, args));
   }
+  /** the popup which asks the user: waits for it, answers, returns what it showed */
+  async answer(allow: boolean): Promise<string[]> {
+    for (let i = 0; i < 40; i++) {
+      const { actions } = await this.direct("test_answer", {});
+      if (actions) {
+        await this.direct("test_answer", { allow });
+        return actions;
+      }
+      await wait(50);
+    }
+    throw new Error("OSM does not ask the user");
+  }
+  /** refuses first, then allows the same call. Returns what the user saw and the result */
+  async asks(name: string, args: object): Promise<{ actions: string[]; result: any }> {
+    const old = await this.ok("dsp_state");
+    const refused = assert.rejects(this.ok(name, args), /the user has not allowed this/);
+    const actions = await this.answer(false);
+    await refused;
+    const { state, speakers, presets } = await this.ok("dsp_state");
+    assert.deepEqual([state, speakers, presets], [old.state, old.speakers, old.presets], "refused, so nothing has changed");
+    const allowed = this.ok(name, args);
+    assert.deepEqual(await this.answer(true), actions);
+    const result = await allowed;
+    assert.deepEqual(await this.direct("test_answer", {}), {}, "asked only once");
+    return { actions, result };
+  }
   apply(changes: object, reason = "test"): Promise<any> {
     return this.ok("dsp_apply", { changes, reason });
   }
@@ -76,7 +141,6 @@ describe("simulated DSP", () => {
   test("connects and describes itself", async () => {
     const state = await osm.ok("dsp_state");
     assert.equal(state.connected, true);
-    assert.equal(state.limiterUnlocked, false);
     assert.equal(state.state.outputs.length, 3);
     assert.equal((await osm.ok("dsp_describe")).ranges["out.eq.gain"].max, 15);
     assert.equal(readdirSync(join(osm.folder, "dsp-backups")).length, 1, "a backup of the first state");
@@ -111,21 +175,39 @@ describe("simulated DSP", () => {
     assert.deepEqual([inputs[0].gain, outputs[1].name], [0, "Out 2"]);
   });
 
-  test("the limiter is locked on every path", async () => {
-    await assert.rejects(osm.apply({ "out1.limiter.threshold": 5 }), /limiter.*locked/);
-    await assert.rejects(osm.apply({ "out1.gain": -1, "out1.limiter.attack": 5 }), /limiter.*locked/);
+  test("the limiter needs the permission of the user", async () => {
+    const { actions, result } = await osm.asks("dsp_apply", { changes: { "out1.gain": -1, "out1.limiter.threshold": 5 }, reason: "test" });
+    assert.equal(actions.length, 1, "only the limiter, not the gain");
+    assert.match(actions[0]!, /Out 1.*limiter threshold: .* → 5/);
+    assert.equal(result.changes.length, 2);
+    await osm.asks("dsp_revert", { undo: result.id });
     await assert.rejects(osm.ok("osm_set", { target: "dsp", values: { limiterUnlocked: true } }), /unknown target/);
   });
 
-  test("the crossover needs the limits of the speaker", async () => {
-    await assert.rejects(osm.apply({ "out1.highPass.type": "LR-24", "out1.highPass.frequency": 80 }), /high pass limit of output 1 is unknown/);
+  test("a question which is out of date is asked again", async () => {
+    const call = osm.apply({ "out1.limiter.threshold": 4 });
+    for (let i = 0; i < 40 && !(await osm.direct("test_answer", {})).actions; i++) await wait(50);
+    await osm.user({ set: { "out1.limiter.threshold": 7 } });
+    await wait(150);
+    assert.doesNotMatch((await osm.answer(true))[0]!, / 7 →/);
+    assert.match((await osm.answer(true))[0]!, / 7 → 4/);
+    await call;
+    assert.equal((await osm.state()).outputs[0].limiter.threshold, 4);
+  });
+
+  test("the crossover is free until there is a limit of the speaker", async () => {
+    const free = await osm.apply({ "out1.highPass.type": "LR-24", "out1.highPass.frequency": 80 });
+    assert.match(free.note, /unknown for: high pass of output 1/);
     await osm.ok("dsp_speaker", { output: 1, speaker: "Test top", highPassMin: 80, lowPassMax: "none", source: "user" });
-    await osm.apply({ "out1.highPass.type": "LR-24", "out1.highPass.frequency": 80 });
-    await assert.rejects(osm.apply({ "out1.highPass.frequency": 60 }), /at least 80 Hz/);
-    await assert.rejects(osm.apply({ "out1.highPass.type": "off" }), /has to stay on/);
+    assert.equal((await osm.apply({ "out1.highPass.frequency": 90 })).note, undefined);
+    const lower = await osm.asks("dsp_apply", { changes: { "out1.highPass.frequency": 60 }, reason: "test" });
+    assert.match(lower.actions[0]!, /Out 1: high pass 60 Hz, limit of the speaker: at least 80 Hz/);
+    const off = await osm.asks("dsp_apply", { changes: { "out1.highPass.type": "off" }, reason: "test" });
+    assert.match(off.actions[0]!, /high pass off/);
     await osm.apply({ "out1.lowPass.type": "BW-12", "out1.lowPass.frequency": 5000 });
-    await assert.rejects(osm.ok("dsp_speaker", { output: 1, highPassMin: 20 }), /only the user can change it/);
-    assert.equal((await osm.ok("dsp_state")).speakers["1"].highPassMin, 80);
+    await osm.asks("dsp_speaker", { output: 1, highPassMin: 20 });
+    await osm.asks("dsp_speaker", { output: 1, highPassMin: null });
+    assert.equal((await osm.ok("dsp_state")).speakers["1"].highPassMin, undefined);
   });
 
   test("undo and going back", async () => {
@@ -139,16 +221,17 @@ describe("simulated DSP", () => {
     assert.deepEqual(await osm.state(), start);
     const { history, backups } = await osm.ok("dsp_history");
     assert.deepEqual([history.at(-1).who, history.at(-4).reason], ["claude", "test"]);
-    await assert.rejects(osm.ok("dsp_revert", { backup: backups.at(-1) }), /has to stay on/, "the first state had no high pass");
+    assert.ok(backups.length > 0);
     await assert.rejects(osm.ok("dsp_revert", { backup: "../control.json" }), /no backup/);
     await assert.rejects(osm.ok("dsp_revert", { undo: 9999 }), /no change with the id/);
   });
 
-  test("presets of the user are not overwritten", async () => {
+  test("presets of the user are only overwritten after a question", async () => {
     await osm.apply({ "out1.gain": -5 });
     await osm.ok("dsp_preset", { action: "store", preset: 2, name: "Claude" });
     assert.deepEqual((await osm.ok("dsp_state")).presets, ["", "Claude", "", ""]);
-    await assert.rejects(osm.ok("dsp_preset", { action: "store", preset: 2, name: "again" }), /belongs to the user/);
+    const { actions } = await osm.asks("dsp_preset", { action: "store", preset: 2, name: "Claude 2" });
+    assert.match(actions[0]!, /Overwrite preset 2 "Claude"/);
     await assert.rejects(osm.ok("dsp_preset", { action: "recall", preset: 1 }), /is empty/);
     await osm.apply({ "out1.gain": -8 });
     const { differences } = await osm.ok("dsp_preset", { action: "read", preset: 2 });
@@ -198,26 +281,46 @@ describe("simulated DSP", () => {
     assert.match((await osm.user({})).error, /allows -15 to 15/);
   });
 
-  test("the user may change the limiter, Claude only while it is unlocked", async () => {
+  test("going back and presets ask if they change the limiter", async () => {
     await osm.user({ set: { "out2.limiter.threshold": 3 } });
     await wait(100);
-    assert.equal((await osm.state()).outputs[1].limiter.threshold, 3);
+    assert.equal((await osm.state()).outputs[1].limiter.threshold, 3, "the user is not asked");
+    assert.deepEqual(await osm.direct("test_answer", {}), {});
     const { history } = await osm.ok("dsp_history");
-    await assert.rejects(osm.ok("dsp_revert", { undo: history.at(-1).id }), /limiter.*locked/);
-    const { id } = await osm.apply({ "in2.gain": -1 });
-    await osm.ok("dsp_revert", { backTo: history.at(-1).id });
-    assert.ok(id);
-    const kept = await osm.state();
-    assert.deepEqual([kept.inputs[1].gain, kept.outputs[1].limiter.threshold], [0, 3], "goes back, but leaves the limiter");
-    await osm.user({ unlock: true });
-    await osm.apply({ "out2.limiter.threshold": 6 });
-    await osm.user({ unlock: false });
-    await assert.rejects(osm.apply({ "out2.limiter.threshold": 5 }), /limiter.*locked/);
-    await assert.rejects(osm.ok("dsp_preset", { action: "recall", preset: 2 }), /limiter.*locked/, "a preset with another limiter");
+    await osm.apply({ "in2.gain": -1 });
+    const recall = await osm.asks("dsp_preset", { action: "recall", preset: 2 });
+    assert.match(recall.actions.join(), /Out 2.*limiter threshold: 3 →/);
+    await osm.user({ set: { "out2.limiter.threshold": 3 } });
+    await wait(100);
+    await osm.asks("dsp_revert", { backTo: history.at(-1).id });
+    assert.notEqual((await osm.state()).outputs[1].limiter.threshold, 3);
+  });
+
+  test("a question disappears together with the one who asked", async () => {
+    const other = new OsmClient(async () => JSON.parse(readFileSync(join(osm.folder, "control.json"), "utf8")));
+    const call = other.request("dsp_apply", { changes: { "out3.limiter.threshold": 2 }, reason: "test" }).catch((error: Error) => error.message);
+    for (let i = 0; i < 40 && !(await osm.direct("test_answer", {})).actions; i++) await wait(50);
+    other.close();
+    assert.match(String(await call), /closed/);
+    await wait(100);
+    assert.deepEqual(await osm.direct("test_answer", {}), {});
+  });
+
+  test("the popup", async () => {
+    const call = osm.ok("dsp_apply", { changes: { "out1.limiter.threshold": 1, "out2.limiter.threshold": 2 }, reason: "The amp clips above this level." });
+    await wait(900);
+    const { png } = await osm.direct("image", { window: "approval" });
+    if (process.env.KEEP_IMAGES) writeFileSync(join(process.env.KEEP_IMAGES, "approval.png"), Buffer.from(png, "base64"));
+    await osm.answer(true);
+    await call;
+    await wait(100);
+    await assert.rejects(osm.direct("image", { window: "approval" }), /not visible/);
   });
 
   test("a crossover change stops the noise first", async () => {
-    await osm.ok("osm_set", { target: "limits", values: { allowedTypes: ["White"] } });
+    const set = osm.ok("osm_set", { target: "limits", values: { allowedTypes: ["White"] } });
+    assert.match((await osm.answer(true))[0]!, /allowed signals/);
+    await set;
     // the output channel does not exist, so this is silent
     await osm.ok("noise_start", { level: -30, duration: 10, type: "White", channels: [63] });
     assert.equal((await osm.apply({ "out3.eq1.gain": 1 })).noise, undefined);
@@ -243,6 +346,29 @@ describe("4x4 Mini, protocol level", () => {
     assert.equal(state.outputs[0].limiter.ratio, "1:1");
     await wait(300);
     near((await osm.ok("dsp_state")).levels?.inputs[0] ?? levels.inputs[0], 0, 0.01);
+  });
+
+  test("calculated curves are those of the real device", async () => {
+    const channel = (await osm.ok("dsp_state")).state.outputs[0].eq as unknown[];
+    const flat = { ...Object.fromEntries(channel.map((_, i) => [`out1.eq${i + 1}.bypass`, true])), "out1.highPass.type": "off", "out1.lowPass.type": "off",
+      "out1.gain": 0, "out1.invert": false, "out1.delay": 0 };
+    const compare = async (name: string, changes: object, frequencies: number[], measured: [number, number][]) => {
+      for (const [i, [level, phase]] of measured.entries()) {
+        const f = frequencies[i]!;
+        const [, l, p] = (await osm.direct("dsp_curve", { output: 1, changes: { ...flat, ...changes }, fmin: f, fmax: f * 1.5, resolution: 1 })).rows[0];
+        // far below the passband there is more noise in the measurement
+        assert.ok(Math.abs(l - level) < (level < -15 ? 0.3 : 0.15), `${name} at ${f} Hz: ${l} instead of ${level} dB`);
+        assert.ok(Math.abs(((p - phase + 540) % 360) - 180) < 2, `${name} at ${f} Hz: ${p} instead of ${phase} degrees`);
+      }
+    };
+    for (const [type, frequency, gain, q, values] of MEASURED) {
+      const band = { "out1.eq1.bypass": false, "out1.eq1.type": type, "out1.eq1.frequency": frequency, "out1.eq1.gain": gain, "out1.eq1.q": q };
+      await compare(`${type} ${gain} dB Q ${q}`, band, MEASURED_AT, values);
+    }
+    for (const [type, high, low, values] of CROSSOVERS) {
+      const filters = { "out1.highPass.type": type, "out1.highPass.frequency": high, "out1.lowPass.type": type, "out1.lowPass.frequency": low };
+      await compare(type, filters, CROSSOVER_AT, values);
+    }
   });
 
   test("every kind of value arrives", async () => {
@@ -304,8 +430,11 @@ describe("4x4 Mini, protocol level", () => {
     await assert.rejects(osm.ok("dsp_preset", { action: "store", preset: 31, name: "x" }), /no preset 31/);
   });
 
-  test("the limiter stays locked", async () => {
-    await assert.rejects(osm.apply({ "out1.limiter.ratio": "1:4" }), /limiter.*locked/);
+  test("limiter, factory preset and a preset which OSM has not seen", async () => {
+    await osm.asks("dsp_apply", { changes: { "out1.limiter.ratio": "1:4" }, reason: "test" });
+    assert.equal((await osm.state()).outputs[0].limiter.ratio, "1:4");
+    const { actions } = await osm.asks("dsp_preset", { action: "recall", preset: 0 });
+    assert.match(actions[0]!, /factory preset. OSM does not know its content/);
     assert.equal((await osm.state()).outputs[0].limiter.ratio, "1:1");
   });
 });

@@ -45,8 +45,8 @@ class Noise : public QObject
 public:
     Noise(std::shared_ptr<Generator> generator, Limits *limits, QObject *parent = nullptr);
 
-    //! level (dBFS), duration (s), optional: type (name), channels. Throws Error if a limit is exceeded
-    QJsonObject start(const QJsonObject &params);
+    //! level (dBFS), duration (s), optional: type (name), channels. Throws NeedsApproval if a limit is exceeded
+    QJsonObject start(const QJsonObject &params, const QStringList &approved = {});
     //! fades out quickly. Also turns off a generator which the user has started
     void stop(const QString &reason);
     //! off without fading
@@ -87,6 +87,7 @@ private:
     bool    m_running  = false;
     bool    m_stopping = false;
     double  m_level    = 0;     //!< requested level, dBFS
+    bool    m_louder   = false; //!< the user has allowed this level although it is above the limit
     double  m_current  = 0;     //!< level at the moment, dBFS
     double  m_duration = 0;     //!< s
     float   m_userGain = 0;     //!< level control of the user, restored afterwards

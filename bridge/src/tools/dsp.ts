@@ -18,7 +18,7 @@ const changes = z
       "Paths as in dsp_state, ranges in dsp_describe. Units: dB, Hz, ms",
   );
 
-/** The rules for Claude (limiter, crossover limits, presets) are checked in OSM, src/dsp/controller.h. */
+/** What the user has to allow first is decided in OSM, src/dsp/controller.h. */
 export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): void {
   const readOnly = { readOnlyHint: true };
 
@@ -26,8 +26,8 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
     "dsp_state",
     {
       description:
-        "The DSP between mixer and amps: connection, all settings, levels, presets, limits of the speakers, and whether the " +
-        "limiter is unlocked. 'link' is the number of the first channel of a linked group; linked channels change together. " +
+        "The DSP between mixer and amps: connection, all settings, levels, presets, limits of the speakers. " +
+        "'link' is the number of the first channel of a linked group; linked channels change together. " +
         "Answers of all DSP tools contain 'userChanges' if the user or somebody at the device has changed something since " +
         "the last answer.",
       annotations: readOnly,
@@ -46,9 +46,9 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
     {
       description:
         "Changes values in the real DSP, all or nothing if a value is not possible. Reads the DSP afterwards and returns what " +
-        "it reports; it rounds to its own steps. No confirmation by the user is needed. Exceptions, refused by OSM: the limiter " +
-        "is locked unless the user has unlocked it in the DSP window, and high pass / low pass need the limits of the speaker " +
-        "first (dsp_speaker). Crossover, delay, polarity and routing stop a running noise before the change. Do not use a " +
+        "it reports; it rounds to its own steps. Everything is allowed. For the limiter, and for a crossover beyond the " +
+        "limits of the speaker, a popup in OSM asks the user, and this waits for the answer; do not ask in the chat as well. " +
+        "If the user refuses, do not try again unless they say so. Crossover, delay, polarity and routing stop a running noise before the change. Do not use a " +
         "flatter high pass slope for a speaker without checking its datasheet.",
       inputSchema: { changes, reason },
       annotations: { destructiveHint: true },
@@ -78,8 +78,8 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
     {
       description:
         "Takes back changes. Give exactly one of: undo (only this change), backTo (settings before this change, takes back " +
-        "all later ones too), backup (settings from a backup file, names in dsp_history). While the limiter is locked, it stays " +
-        "as it is with backTo and backup.",
+        "all later ones too), backup (settings from a backup file, names in dsp_history). If this changes the " +
+        "limiter, a popup in OSM asks the user.",
       inputSchema: {
         undo: z.number().int().optional().describe("id of a change"),
         backTo: z.number().int().optional().describe("id of a change"),
@@ -95,7 +95,7 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
         }
         if (args.undo !== undefined) return json(await osm.request("dsp_undo", { id: args.undo, reason: args.reason }));
         if (args.backTo !== undefined) return json(await osm.request("dsp_go_back", { id: args.backTo, reason: args.reason }));
-        return json(await osm.request("dsp_restore", { backup: args.backup }));
+        return json(await osm.request("dsp_restore", { backup: args.backup, reason: args.reason }));
       }),
   );
 
@@ -104,13 +104,14 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
     {
       description:
         "Presets inside the DSP. read: content and differences to the current settings, changes nothing. recall: makes it " +
-        "active. The 4x4 Mini cannot show a preset without recalling it, so read and recall only work there for presets which " +
-        "OSM has stored or recalled since the connection; the others only the user can recall. store: saves the current settings, only into a free preset or the one the user selected for results " +
-        "('resultPreset' in dsp_state); without storing, changes may be lost when the DSP is switched off. Presets count from " +
+        "active. The 4x4 Mini cannot show a preset without recalling it, so read only works there for presets which OSM has " +
+        "stored or recalled since the connection, and for recalling another one, or the factory preset 0, a popup in OSM asks " +
+        "the user. store: saves the current settings. Without asking the user only into a free preset or the one selected for " +
+        "results ('resultPreset' in dsp_state). Without storing, changes may be lost when the DSP is switched off. Presets count from " +
         "1, an empty name means free.",
       inputSchema: {
         action: z.enum(["read", "recall", "store"]),
-        preset: z.number().int().min(1),
+        preset: z.number().int().min(0),
         name: z.string().optional().describe("for store"),
         reason: reason.optional(),
       },
@@ -165,17 +166,18 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
     {
       description:
         "Notes in the project which speaker is connected to an output and within which limits the crossover may be moved. " +
-        "Never guess limits: ask the user for the exact model and look for its datasheet, or ask for the limit. Once set, only " +
-        "the user can change a limit.",
+        "Never guess limits: ask the user for the exact model and look for its datasheet, or ask for the limit. The user has " +
+        "to allow changes of a limit which is already set, in a popup in OSM.",
       inputSchema: {
         output,
         speaker: z.string().optional().describe("model, and way if it is a multi-way speaker"),
-        highPassMin: z.union([z.number().positive(), z.literal("none")]).optional().describe("lowest allowed high pass frequency in Hz"),
-        lowPassMax: z.union([z.number().positive(), z.literal("none")]).optional().describe("highest allowed low pass frequency in Hz"),
+        highPassMin: z.union([z.number().positive(), z.literal("none"), z.null()]).optional().describe("lowest allowed high pass frequency in Hz, null removes the limit"),
+        lowPassMax: z.union([z.number().positive(), z.literal("none"), z.null()]).optional().describe("highest allowed low pass frequency in Hz"),
         source: z.string().optional().describe("where the limits are from: datasheet with link or page, or 'user'"),
+        reason: reason.optional(),
       },
     },
-    ({ output: number, ...values }) => run(async () => json(await osm.request("dsp_speaker", { output: number, values }))),
+    ({ output: number, reason, ...values }) => run(async () => json(await osm.request("dsp_speaker", { output: number, values, reason }))),
   );
 
   server.registerTool(

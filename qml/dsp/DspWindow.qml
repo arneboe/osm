@@ -111,14 +111,6 @@ Window {
                     elide: Text.ElideRight
                     text: dsp.statusText + (dsp.connected && dsp.activePreset > 0 ? "   " + qsTr("Preset %1 %2").arg(dsp.activePreset).arg(dsp.presets[dsp.activePreset - 1] || "") : "")
                 }
-                Switch {
-                    text: qsTr("Claude may change the limiter")
-                    checked: dsp.limiterUnlocked
-                    onToggled: {
-                        dsp.limiterUnlocked = checked;
-                        checked = Qt.binding(function() { return dsp.limiterUnlocked; });
-                    }
-                }
             }
         }
 

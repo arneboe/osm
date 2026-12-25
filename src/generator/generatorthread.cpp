@@ -52,6 +52,8 @@ GeneratorThread::GeneratorThread(QObject *parent) :
 {
     start();
     QObject::moveToThread(this);
+    // the list of ASIO drivers is loaded in the background, so it can be incomplete when the settings are read
+    connect(audio::Client::getInstance().get(), &audio::Client::deviceListChanged, this, &GeneratorThread::selectMissingDevice);
     s_instance = this;
     qRegisterMetaType<QSet<int>>();
 }
@@ -99,12 +101,30 @@ void GeneratorThread::setDeviceId(audio::DeviceInfo::Id deviceId)
 {
     if (!audio::Client::getInstance()->isDevicePresent(deviceId)) {
         qDebug() << "audio device not present " << deviceId;
+        setMissingDevice(deviceId);
         return;
     }
+    setMissingDevice({});
     if (m_deviceId != deviceId) {
         m_deviceId = deviceId;
         updateAudio();
         emit deviceIdChanged(m_deviceId);
+    }
+}
+
+void GeneratorThread::setMissingDevice(const audio::DeviceInfo::Id &deviceId)
+{
+    if (m_missingDevice != deviceId) {
+        m_missingDevice = deviceId;
+        emit missingDeviceChanged(m_missingDevice);
+    }
+}
+
+void GeneratorThread::selectMissingDevice()
+{
+    // not while it plays, the sound must not jump to another output
+    if (!m_missingDevice.isEmpty() && !m_enabled && audio::Client::getInstance()->isDevicePresent(m_missingDevice)) {
+        setDeviceId(m_missingDevice);
     }
 }
 
@@ -155,6 +175,7 @@ void GeneratorThread::setEnabled(bool enabled)
             qobject_cast<SinSweep *>(m_sources[3])->setFrequency(m_startFrequency);
         emit enabledChanged(m_enabled);
         validateChannels();
+        selectMissingDevice();
     }
 }
 void GeneratorThread::setType(int type)

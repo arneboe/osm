@@ -103,12 +103,10 @@ QJsonObject ObjectAccess::get(const QObject *object, const QJsonArray &names) co
     return result;
 }
 
-QJsonObject ObjectAccess::set(QObject *object, const QJsonObject &values) const
+ObjectAccess::Writes ObjectAccess::prepare(const QObject *object, const QJsonObject &values) const
 {
     auto meta = object->metaObject();
-
-    // check everything first, so that an error does not leave half of the values written
-    QVector<QPair<QMetaProperty, QVariant>> writes;
+    Writes writes;
     for (auto it = values.begin(); it != values.end(); ++it) {
         auto index = meta->indexOfProperty(it.key().toLatin1().constData());
         if (index < 0) {
@@ -130,9 +128,19 @@ QJsonObject ObjectAccess::set(QObject *object, const QJsonObject &values) const
         }
         writes.append({property, value});
     }
+    return writes;
+}
 
+void ObjectAccess::check(const QObject *object, const QJsonObject &values) const
+{
+    prepare(object, values);
+}
+
+QJsonObject ObjectAccess::set(QObject *object, const QJsonObject &values) const
+{
+    // check everything first, so that an error does not leave half of the values written
     QJsonArray names;
-    for (const auto &write : writes) {
+    for (const auto &write : prepare(object, values)) {
         if (!write.first.write(object, write.second)) {
             throw Error(QString("could not write %1").arg(write.first.name()));
         }

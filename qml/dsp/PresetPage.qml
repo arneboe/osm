@@ -76,7 +76,7 @@ RowLayout {
                     onClicked: dsp.resultPreset = dsp.resultPreset === index + 1 ? 0 : index + 1
                     ToolTip.visible: hovered
                     ToolTip.delay: 600
-                    ToolTip.text: qsTr("Claude may overwrite this preset. Otherwise it only uses free ones")
+                    ToolTip.text: qsTr("Claude may overwrite this preset without asking")
                 }
                 Button {
                     flat: true

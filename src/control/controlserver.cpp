@@ -38,6 +38,7 @@
 #include "chart/variablechart.h"
 #include "common/settings.h"
 #include "common/workingfolder.h"
+#include "control/approval.h"
 #include "dsp/controller.h"
 #include "generator/generator.h"
 #include "sourcelist.h"
@@ -88,6 +89,11 @@ void ControlServer::setNoise(Noise *noise)
 void ControlServer::setDsp(dsp::Controller *dsp)
 {
     m_dsp = dsp;
+}
+
+void ControlServer::setApproval(Approval *approval)
+{
+    m_approval = approval;
 }
 
 QString ControlServer::noiseText() const
@@ -287,6 +293,7 @@ void ControlServer::onNewConnection()
         });
         connect(socket, &QTcpSocket::disconnected, this, [this, socket]() {
             m_authorized.remove(socket);
+            m_approval->withdraw(socket);
             socket->deleteLater();
             if (m_noise->isRunning() && !isConnected()) {
                 m_noise->stop("connection to the bridge lost");
@@ -300,54 +307,92 @@ void ControlServer::onReadyRead(QTcpSocket *socket)
 {
     while (m_authorized.contains(socket) && socket->canReadLine()) {
         auto request = QJsonDocument::fromJson(socket->readLine()).object();
-        auto id     = request["id"];
-        auto method = request["method"].toString();
-        auto params = request["params"].toObject();
-
-        if (method.startsWith("dsp_") && m_authorized.value(socket)) {
-            requestDsp(method, params, id, socket);
-            continue;
-        }
-
-        // before the call, because it may delete the trace
-        bool changes = m_authorized.value(socket) && (method == "set" || method == "invoke" || method.startsWith("noise_"));
-        auto text    = changes ? describeCall(method, params) : QString();
-        try {
-            auto result = handle(method, params, socket);
-            reply(socket, id, result);
-            if (method == "set") {
-                // OSM may have rounded or limited the values
-                params["values"] = result;
-                text = describeCall(method, params);
-            }
-            if (changes) {
-                log(text);
-            }
-        } catch (const std::exception &error) {
-            auto message = QString::fromUtf8(error.what());
-            reply(socket, id, {}, message);
-            if (changes) {
-                log(tr("Refused: %1 (%2)").arg(text, message), true);
-            }
-        }
+        execute(request["method"].toString(), request["params"].toObject(), request["id"], socket);
     }
     if (m_authorized.contains(socket) && socket->bytesAvailable() > MAX_REQUEST_SIZE) {
         socket->abort();
     }
 }
 
-void ControlServer::requestDsp(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket)
+bool ControlServer::isChange(const QString &method) const
 {
     static const QStringList READING {"dsp_state", "dsp_describe", "dsp_history", "dsp_curve", "dsp_read_preset"};
+    return method == "set" || method == "invoke" || method.startsWith("noise_") || (method.startsWith("dsp_") && !READING.contains(method));
+}
+
+void ControlServer::execute(const QString &method, QJsonObject params, const QJsonValue &id, QTcpSocket *socket, const QStringList &approved)
+{
+    if (method.startsWith("dsp_") && m_authorized.value(socket)) {
+        requestDsp(method, params, id, socket, approved);
+        return;
+    }
+    // before the call, because it may delete the trace
+    auto changes = m_authorized.value(socket) && isChange(method);
+    auto text    = changes ? describeCall(method, params) : QString();
+    try {
+        auto result = handle(method, params, socket, approved);
+        reply(socket, id, result);
+        if (method == "set") {
+            // OSM may have rounded or limited the values
+            params["values"] = result;
+            text = describeCall(method, params);
+        }
+        if (changes) {
+            log(approved.isEmpty() ? text : tr("%1 (allowed by the user)").arg(text));
+        }
+    } catch (const NeedsApproval &question) {
+        askUser(method, params, id, socket, question.actions());
+    } catch (const std::exception &error) {
+        auto message = QString::fromUtf8(error.what());
+        reply(socket, id, {}, message);
+        if (changes) {
+            log(tr("Refused: %1 (%2)").arg(text, message), true);
+        }
+    }
+}
+
+void ControlServer::requestDsp(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket,
+                               const QStringList &approved)
+{
     m_noise->heartbeat();
-    auto text = READING.contains(method) ? QString() : describeCall(method, params);
-    m_dsp->request(method, params, [this, id, text, socket = QPointer<QTcpSocket>(socket)](const QJsonObject & result, const QString & error) {
+    auto text = isChange(method) ? describeCall(method, params) : QString();
+    m_dsp->request(method, params, approved, [this, method, params, id, text, approved, socket = QPointer<QTcpSocket>(socket)]
+    (const QJsonObject & result, const QString & error) {
+        if (!error.isEmpty() && result.contains("approval")) {
+            if (socket && m_authorized.contains(socket)) {
+                QStringList actions;
+                for (const auto &action : result["approval"].toArray()) {
+                    actions.append(action.toString());
+                }
+                askUser(method, params, id, socket, actions);
+            }
+            return;
+        }
         if (!text.isEmpty()) {
-            log(error.isEmpty() ? text : tr("Refused: %1 (%2)").arg(text, error), !error.isEmpty());
+            auto done = approved.isEmpty() ? text : tr("%1 (allowed by the user)").arg(text);
+            log(error.isEmpty() ? done : tr("Refused: %1 (%2)").arg(text, error), !error.isEmpty());
         }
         if (socket) {
             reply(socket, id, result, error);
         }
+    });
+}
+
+void ControlServer::askUser(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket,
+                            const QStringList &actions)
+{
+    // otherwise the bridge gives up after a few seconds
+    socket->write(QJsonDocument(QJsonObject {{"id", id}, {"waiting", true}}).toJson(QJsonDocument::Compact) + '\n');
+    // a question is withdrawn when its connection ends, so the socket exists as long as there can be an answer
+    m_approval->ask(socket, actions, params["reason"].toString(), [ = ](Approval::Answer answer) {
+        if (answer == Approval::Answer::Allowed) {
+            execute(method, params, id, socket, actions);
+            return;
+        }
+        auto message = answer == Approval::Answer::Refused ? QString("the user has not allowed this, nothing was changed")
+                       : QString("the user has not answered the question in OSM, nothing was changed");
+        log(tr("Refused: %1 (%2)").arg(actions.join("; "), message), true);
+        reply(socket, id, {}, message + ": " + actions.join("; "));
     });
 }
 
@@ -365,7 +410,7 @@ void ControlServer::reply(QTcpSocket *socket, const QJsonValue &id, const QJsonV
     socket->write(QJsonDocument(response).toJson(QJsonDocument::Compact) + '\n');
 }
 
-QJsonValue ControlServer::handle(const QString &method, const QJsonObject &params, QTcpSocket *socket)
+QJsonValue ControlServer::handle(const QString &method, const QJsonObject &params, QTcpSocket *socket, const QStringList &approved)
 {
     if (method == "hello") {
         if (params["token"].toString() != m_token) {
@@ -385,11 +430,19 @@ QJsonValue ControlServer::handle(const QString &method, const QJsonObject &param
         return m_noise->status();
     }
     if (method == "noise_start") {
-        return m_noise->start(params);
+        return m_noise->start(params, approved);
     }
     if (method == "noise_stop") {
         m_noise->stop("stopped by Claude");
         return m_noise->status();
+    }
+    if (method == "test_answer" && qEnvironmentVariableIsSet("OSM_DATA_FOLDER") && qEnvironmentVariable("OSM_DSP") != "mini") {
+        // plays the user in the tests. Not possible in a normal OSM or with a real DSP
+        auto question = m_approval->question();
+        if (params.contains("allow")) {
+            m_approval->answer(question["id"].toInt(), params["allow"].toBool());
+        }
+        return QJsonObject::fromVariantMap(question);
     }
     if (method == "status") {
         return status();
@@ -422,6 +475,9 @@ QJsonValue ControlServer::handle(const QString &method, const QJsonObject &param
                 throw Error("the generator is running, stop it before changing its settings");
             }
         }
+        if (name == "limits") {
+            requireLimits(values, approved);
+        }
         auto written = m_access.set(target(name).object, values);
         if (auto generator = qobject_cast<Generator *>(target(name).object)) {
             generator->waitForSetters();
@@ -430,9 +486,32 @@ QJsonValue ControlServer::handle(const QString &method, const QJsonObject &param
         return written;
     }
     if (method == "invoke") {
+        if (name == "limits") {
+            NeedsApproval::require({tr("Limits for noise: call %1").arg(params["method"].toString())}, approved);
+        }
         return m_access.invoke(target(name).object, params["method"].toString(), params["arguments"].toArray());
     }
     throw Error("unknown method: " + method);
+}
+
+void ControlServer::requireLimits(const QJsonObject &values, const QStringList &approved) const
+{
+    static const QHash<QString, QString> NAMES {
+        {"ceiling", tr("highest level, dBFS")}, {"startLevel", tr("level at the start, dBFS")}, {"fadeRate", tr("fade-in, dB/s")},
+        {"maxLevel", tr("highest level at the microphone, dB(A)")}, {"maxDuration", tr("longest noise, s")},
+        {"allowedTypes", tr("allowed signals")}
+    };
+    auto limits = target("limits").object;
+    m_access.check(limits, values);
+    auto old = m_access.get(limits, QJsonArray::fromStringList(values.keys()));
+    QStringList actions;
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        if (old.value(it.key()) != it.value()) {
+            actions.append(tr("Limit for noise, %1: %2 → %3").arg(NAMES.value(it.key(), it.key()), displayName(old.value(it.key())),
+                           displayName(it.value())));
+        }
+    }
+    NeedsApproval::require(actions, approved);
 }
 
 ControlServer::Target ControlServer::target(const QString &name) const
@@ -507,6 +586,10 @@ QJsonArray ControlServer::sources(SourceList *list) const
             {"active", source->active()},
             {"color", source->color().name(QColor::HexArgb)}
         };
+        auto missing = source->property("missingDevice").toString();
+        if (!missing.isEmpty()) {
+            item["missingDevice"] = missing;
+        }
         if (auto sub = ObjectAccess::subList(source)) {
             item["sources"] = sources(sub);
         }
@@ -523,7 +606,7 @@ QJsonObject ControlServer::status() const
         {"sources", sources(m_sourceList.get())}
     };
     if (auto generator = m_targets.value("generator")) {
-        result["generator"] = m_access.get(generator, {"enabled", "type", "gain", "channels", "deviceId"});
+        result["generator"] = m_access.get(generator, {"enabled", "type", "gain", "channels", "deviceId", "missingDevice"});
     }
     result["noise"] = m_noise->status();
     if (auto limits = m_targets.value("limits")) {
@@ -607,7 +690,7 @@ QJsonObject ControlServer::image(const QJsonObject &params) const
 {
     auto name   = params["window"].toString("main");
     auto main   = name == "main";
-    auto object = main ? m_window : m_window->property(name == "dsp" ? "dspWindow" : "settingsWindow").value<QObject *>();
+    auto object = main ? m_window : m_window->property(name == "dsp" ? "dspWindow" : name == "approval" ? "approvalWindow" : "settingsWindow").value<QObject *>();
     auto window = qobject_cast<QQuickWindow *>(object);
     if (!window || !window->isExposed()) {
         throw Error("this window is not visible, for example because it is closed or minimized");

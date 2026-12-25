@@ -52,10 +52,11 @@ class Speakers;
  * The device works in a thread of its own. Operations wait in a queue, each one is: check, stop the noise of Claude
  * if necessary, write, read back, compare. What the device reports afterwards is the truth.
  *
- * Rules for Claude, checked here and nowhere else (the driver checks the limiter once more):
- *  - the limiter only while limiterUnlocked is set. Only the user can set it, and it is never saved
- *  - high pass and low pass only within the limits in Speakers
- *  - presets of the user are not overwritten
+ * Rules for Claude, checked here and nowhere else (the driver checks the limiter once more). Everything is allowed, but
+ * the user has to permit these actions first, see control::Approval:
+ *  - any change of a limiter
+ *  - high pass and low pass beyond the limits in Speakers, and changing such a limit
+ *  - overwriting a preset of the user, recalling a preset with unknown content
  */
 class Controller : public QObject
 {
@@ -73,14 +74,13 @@ class Controller : public QObject
     Q_PROPERTY(QVariantMap levels READ levels NOTIFY levelsChanged)
     Q_PROPERTY(QStringList presets READ presets NOTIFY presetsChanged)
     Q_PROPERTY(int activePreset READ activePreset NOTIFY presetsChanged)
-    //! preset which Claude may overwrite, 0: only free ones. Stored on this computer
+    //! preset which Claude may overwrite without asking, 0: only free ones. Stored on this computer
     Q_PROPERTY(int resultPreset READ resultPreset WRITE setResultPreset NOTIFY presetsChanged)
     Q_PROPERTY(QStringList backups READ backups NOTIFY presetsChanged)
     //! newest first: id, time, who, reason, changes
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     //! changes which Claude has not made yet: reason, changes, state. Empty if there are none
     Q_PROPERTY(QVariantMap proposal READ proposal NOTIFY proposalChanged)
-    Q_PROPERTY(bool limiterUnlocked READ isLimiterUnlocked WRITE setLimiterUnlocked NOTIFY limiterUnlockedChanged)
     //! last thing that went wrong for the user
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
@@ -93,8 +93,9 @@ public:
 
     void start();
 
-    //! operation for Claude. The answer can come immediately or later
-    void request(const QString &method, const QJsonObject &params, const Reply &reply);
+    //! operation for Claude. The answer can come immediately or later. If the user has to allow something first, nothing is
+    //! done and the result contains "approval", a list of actions. Then repeat it with these actions as approved
+    void request(const QString &method, const QJsonObject &params, const QStringList &approved, const Reply &reply);
 
     QString deviceType() const;
     void setDeviceType(const QString &type);
@@ -126,11 +127,6 @@ public:
     QStringList backups() const;
     QVariantList history() const;
     QVariantMap proposal() const;
-    bool isLimiterUnlocked() const
-    {
-        return m_limiterUnlocked;
-    }
-    void setLimiterUnlocked(bool unlocked);
     QString error() const
     {
         return m_error;
@@ -164,7 +160,6 @@ signals:
     void presetsChanged();
     void historyChanged();
     void proposalChanged();
-    void limiterUnlockedChanged();
     void errorChanged();
 
 private:
@@ -198,9 +193,9 @@ private:
     //! waits until the noise of Claude is off
     void quiet(std::function<void(bool wasRunning)> then);
 
-    void change(Who who, const QString &reason, const Prepare &prepare, const Reply &reply);
-    void recall(Who who, int number, const QString &reason, const Reply &reply);
-    void store(Who who, int number, const QString &name, const Reply &reply);
+    void change(Who who, const QString &reason, const Prepare &prepare, const Reply &reply, const QStringList &approved = {});
+    void recall(Who who, int number, const QString &reason, const Reply &reply, const QStringList &approved = {});
+    void store(Who who, int number, const QString &name, const Reply &reply, const QStringList &approved = {});
     void changeDevice(const QString &type, const Reply &reply);
     //! of a preset, without recalling it. Not every device can do that, but what OSM has stored or recalled is known
     void content(int number, const Reply &done);
@@ -209,14 +204,16 @@ private:
 
     void requireConnection() const;
     void requirePreset(int number) const;
-    void check(Who who, const QVector<state::Change> &changes, const QJsonObject &target) const;
+    //! throws NeedsApproval
+    void check(Who who, const QVector<state::Change> &changes, const QJsonObject &target, const QStringList &approved) const;
+    //! crossover changes at outputs whose speaker limits are unknown, as a hint for Claude
+    QString unknownLimits(const QVector<state::Change> &changes) const;
     void checkValue(const QString &path, const QJsonValue &value) const;
     //! state with changed values, linked channels follow
     QJsonObject applied(const QJsonObject &current, const QJsonObject &changes) const;
     Prepare undone(int id) const;
-    Prepare before(int id, Who who) const;
-    Prepare backup(const QString &file, Who who) const;
-    QJsonObject withLimitersOf(QJsonObject state, const QJsonObject &source, Who who) const;
+    Prepare before(int id) const;
+    Prepare backup(const QString &file) const;
     const Entry &entry(int id) const;
 
     //! takes over what the device reports, notes the difference in the list. Returns the changes for Claude
@@ -261,7 +258,6 @@ private:
     QVector<Entry>              m_history;
     int                         m_lastId = 0, m_newsId = 0;
     QJsonObject                 m_proposal;
-    bool                        m_limiterUnlocked = false;
     QString                     m_error;
     QMap<int, std::weak_ptr<Abstract::Source>> m_traces;
 };

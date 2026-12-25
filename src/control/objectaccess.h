@@ -24,7 +24,10 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMetaMethod>
+#include <QMetaProperty>
+#include <QPair>
 #include <QVariant>
+#include <QVector>
 
 #include "shared/source_shared.h"
 
@@ -51,6 +54,8 @@ public:
     QJsonObject get(const QObject *object, const QJsonArray &names) const;
     //! returns the values after writing: OSM may round or refuse a value
     QJsonObject set(QObject *object, const QJsonObject &values) const;
+    //! throws the errors of set(), but writes nothing
+    void check(const QObject *object, const QJsonObject &values) const;
     QJsonValue  invoke(QObject *object, const QString &method, const QJsonArray &arguments) const;
 
     //! finds a source in the list, including groups and equalizers
@@ -59,6 +64,8 @@ public:
     static SourceList *subList(const Shared::Source &source);
 
 private:
+    using Writes = QVector<QPair<QMetaProperty, QVariant>>;
+    Writes             prepare(const QObject *object, const QJsonObject &values) const;
     static bool        isCallable(const QMetaMethod &method);
     static QJsonValue  toJson(const QVariant &value);
     QVariant           fromJson(const QJsonValue &value, int type, bool *ok) const;

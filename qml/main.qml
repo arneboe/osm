@@ -40,6 +40,7 @@ ApplicationWindow {
     property alias sideMenu: sideMenu
     property alias settingsWindow: settingsWindow
     property alias dspWindow: dspWindow
+    property alias approvalWindow: approvalWindow
     property string backgroundColor: Material.backgroundColor
     property string accentColor: Material.accent
     property string foregroundColor: Material.foreground
@@ -95,6 +96,7 @@ ApplicationWindow {
         askBeforeClose = false;
         autoSaver.stop();
         autoSaver.save();
+        approvalWindow.close();
         dspWindow.close(); // OSM runs until its last window is closed
         close();
     }
@@ -188,6 +190,10 @@ ApplicationWindow {
 
     Dsp.DspWindow {
         id: dspWindow
+    }
+
+    Claude.ApprovalWindow {
+        id: approvalWindow
     }
 
     Shortcuts {

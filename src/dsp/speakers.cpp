@@ -74,32 +74,27 @@ bool Speakers::edit(int output, const QString &key, const QVariant &value)
     }
 }
 
-void Speakers::checkFilter(int output, const char *limitName, const char *what, const QJsonObject &filter, bool lowest) const
+QString Speakers::exceeded(int output, const char *limitName, const QString &what, const QJsonObject &filter, bool lowest) const
 {
     auto limit = this->output(output).value(limitName);
-    if (limit.isUndefined()) {
-        throw Error(QString("the %1 limit of output %2 is unknown. Ask the user which speaker is connected and what its limit is, "
-                            "or take it from the datasheet, and enter it as %3 (\"none\" if there is no limit)").arg(what).arg(output).arg(limitName));
-    }
-    if (!limit.isDouble()) {
-        return;
+    if (filter.isEmpty() || !limit.isDouble()) {
+        return {};
     }
     auto frequency = filter["frequency"].toDouble();
     auto allowed   = lowest ? frequency * TOLERANCE >= limit.toDouble() : frequency <= limit.toDouble() * TOLERANCE;
-    if (filter["type"].toString() == "off" || !allowed) {
-        throw Error(QString("the %1 of output %2 has to stay on, at %3 %4 Hz").arg(what).arg(output)
-                    .arg(lowest ? "least" : "most").arg(limit.toDouble()));
+    auto off       = filter["type"].toString() == "off";
+    if (allowed && !off) {
+        return {};
     }
+    return tr("Out %1: %2 %3, limit of the speaker: %4 %5 Hz").arg(output).arg(what, off ? tr("off") : tr("%1 Hz").arg(frequency),
+            lowest ? tr("at least") : tr("at most")).arg(limit.toDouble());
 }
 
-void Speakers::check(int output, const QJsonObject &highPass, const QJsonObject &lowPass) const
+QStringList Speakers::exceeded(int output, const QJsonObject &highPass, const QJsonObject &lowPass) const
 {
-    if (!highPass.isEmpty()) {
-        checkFilter(output, "highPassMin", "high pass", highPass, true);
-    }
-    if (!lowPass.isEmpty()) {
-        checkFilter(output, "lowPassMax", "low pass", lowPass, false);
-    }
+    QStringList list {exceeded(output, "highPassMin", tr("high pass"), highPass, true), exceeded(output, "lowPassMax", tr("low pass"), lowPass, false)};
+    list.removeAll({});
+    return list;
 }
 
 } // namespace dsp

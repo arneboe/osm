@@ -29,67 +29,44 @@ namespace dsp {
 using Complex = std::complex<double>;
 static const double PI = 3.14159265358979323846;
 
-//! second order section, after the "Audio EQ Cookbook" by Robert Bristow-Johnson
-static Complex biquad(const QString &type, double f0, double q, double gain, double f, double fs)
+//! frequency of an analog filter with the corner at 1, bilinear transform with the corner in the right place
+static Complex analog(double f0, double f, double fs)
 {
-    auto w     = 2 * PI * f0 / fs;
-    auto c     = std::cos(w);
-    auto alpha = std::sin(w) / (2 * q);
-    auto a     = std::pow(10, gain / 40);
-    auto r     = 2 * std::sqrt(a) * alpha;
-    double b0, b1, b2, a0, a1, a2;
+    return {0, std::tan(PI * f / fs) / std::tan(PI * f0 / fs)};
+}
 
-    if (type == "peak") {
-        b0 = 1 + alpha * a;
-        b1 = -2 * c;
-        b2 = 1 - alpha * a;
-        a0 = 1 + alpha / a;
-        a1 = -2 * c;
-        a2 = 1 - alpha / a;
-    } else if (type == "lowShelf") {
-        b0 = a * ((a + 1) - (a - 1) * c + r);
-        b1 = 2 * a * ((a - 1) - (a + 1) * c);
-        b2 = a * ((a + 1) - (a - 1) * c - r);
-        a0 = (a + 1) + (a - 1) * c + r;
-        a1 = -2 * ((a - 1) + (a + 1) * c);
-        a2 = (a + 1) + (a - 1) * c - r;
-    } else if (type == "highShelf") {
-        b0 = a * ((a + 1) + (a - 1) * c + r);
-        b1 = -2 * a * ((a - 1) + (a + 1) * c);
-        b2 = a * ((a + 1) + (a - 1) * c - r);
-        a0 = (a + 1) - (a - 1) * c + r;
-        a1 = 2 * ((a - 1) - (a + 1) * c);
-        a2 = (a + 1) - (a - 1) * c - r;
-    } else {
-        a0 = 1 + alpha;
-        a1 = -2 * c;
-        a2 = 1 - alpha;
-        if (type == "lowPass") {
-            b0 = b2 = (1 - c) / 2;
-            b1 = 1 - c;
-        } else if (type == "highPass") {
-            b0 = b2 = (1 + c) / 2;
-            b1 = -(1 + c);
-        } else { // allPass2
-            b0 = 1 - alpha;
-            b1 = -2 * c;
-            b2 = 1 + alpha;
-        }
+/**
+ * Second order section. Measured at a t.racks DSP 4x4 Mini: peak and shelves are those of Zoelzer ("DAFX"), where Q belongs to
+ * the poles for a boost and to the zeros for a cut, so a cut is the exact inverse of a boost. The more common formulas of the
+ * "Audio EQ Cookbook" give another width at the same Q: up to 3.5 dB off for a peak with 12 dB, and 9 dB for a shelf with Q 2.
+ */
+static Complex biquad(const QString &type, Complex s, double q, double gain = 0)
+{
+    if (type == "highShelf") {
+        s = 1. / s;     // mirrored low shelf
     }
-    auto z = std::polar(1., -2 * PI * f / fs);
-    return (b0 + z * (b1 + z * b2)) / (a0 + z * (a1 + z * a2));
+    auto poles = s * s + s / q + 1.;
+    auto v     = std::pow(10, std::abs(gain) / 20);
+    if (type == "peak" || type == "lowShelf" || type == "highShelf") {
+        auto boost = (type == "peak" ? s * s + v / q * s + 1. : s * s + std::sqrt(v) / q * s + v) / poles;
+        return gain < 0 ? 1. / boost : boost;
+    }
+    if (type == "lowPass") {
+        return 1. / poles;
+    }
+    return (type == "highPass" ? s * s : s * s - s / q + 1.) / poles;   // otherwise allPass2
 }
 
 //! first order section
-static Complex firstOrder(const QString &type, double f0, double f, double fs)
+static Complex firstOrder(const QString &type, Complex s)
 {
-    Complex s(0, std::tan(PI * f / fs) / std::tan(PI * f0 / fs));
     if (type == "highPass") {
         return s / (1. + s);
     }
-    return type == "lowPass" ? 1. / (1. + s) : (1. - s) / (1. + s);
+    return type == "lowPass" ? 1. / (1. + s) : (s - 1.) / (s + 1.);     // allPass1, measured: inverted at low frequencies
 }
 
+//! all types are measured at the 4x4 Mini. The Bessel ones are scaled to -3 dB at the corner, after the bilinear transform
 static Complex crossover(const QJsonObject &filter, bool highPass, double f, double fs)
 {
     struct Section {
@@ -111,9 +88,8 @@ static Complex crossover(const QJsonObject &filter, bool highPass, double f, dou
     Complex result = 1;
     auto name      = highPass ? "highPass" : "lowPass";
     for (const auto &section : SECTIONS.value(filter["type"].toString())) {
-        auto f0 = filter["frequency"].toDouble() * (highPass ? 1 / section.scale : section.scale);
-        f0      = std::min(f0, 0.499 * fs);
-        result *= section.q > 0 ? biquad(name, f0, section.q, 0, f, fs) : firstOrder(name, f0, f, fs);
+        auto s = analog(std::min(filter["frequency"].toDouble(), 0.499 * fs), f, fs) * (highPass ? section.scale : 1 / section.scale);
+        result *= section.q > 0 ? biquad(name, s, section.q) : firstOrder(name, s);
     }
     return result;
 }
@@ -131,9 +107,8 @@ Complex response(const QJsonObject &output, double f, double fs, bool withDelay)
             if (band["bypass"].toBool()) {
                 continue;
             }
-            auto f0 = band["frequency"].toDouble();
-            result *= type == "allPass1" ? firstOrder(type, f0, f, fs)
-                      : biquad(type, f0, band["q"].toDouble(), band["gain"].toDouble(), f, fs);
+            auto s = analog(band["frequency"].toDouble(), f, fs);
+            result *= type == "allPass1" ? firstOrder(type, s) : biquad(type, s, band["q"].toDouble(), band["gain"].toDouble());
         }
     }
     if (withDelay) {

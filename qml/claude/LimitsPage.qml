@@ -39,7 +39,7 @@ Flickable {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("For noise started by Claude. Your own use of the generator is not limited. Saved in the project file.")
+            text: qsTr("For noise started by Claude. It has to ask before it goes beyond a limit or changes one. Your own use of the generator is not limited. Saved in the project file.")
         }
 
         GridLayout {

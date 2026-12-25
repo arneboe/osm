@@ -66,6 +66,8 @@ class Measurement : public Abstract::Source, public Meta::Measurement
 
     //local properties
     Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged REVISION NO_API_REVISION)
+    //! name of the selected device if it is not available, then deviceId is another one
+    Q_PROPERTY(QString missingDevice READ missingDevice NOTIFY deviceIdChanged REVISION NO_API_REVISION)
 
     //Current sound level
     Q_PROPERTY(float level READ level NOTIFY levelChanged REVISION NO_API_REVISION)
@@ -118,6 +120,10 @@ public:
 
     audio::DeviceInfo::Id deviceId() const;
     void setDeviceId(const audio::DeviceInfo::Id &deviceId);
+    QString missingDevice() const
+    {
+        return m_missingDevice;
+    }
     QString deviceName() const;
     void selectDevice(const QString &name);
 
@@ -146,6 +152,7 @@ private:
     InputDevice m_input;
 
     audio::DeviceInfo::Id m_deviceId;
+    QString m_missingDevice;    //!< name of the selected device while it is not available
     audio::Stream *m_audioStream;
 
     Settings *m_settings;

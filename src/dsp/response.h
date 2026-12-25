@@ -26,7 +26,8 @@ namespace dsp {
 
 /**
  * Calculated transfer function of an output: crossover, EQ, gain, polarity, delay.
- * Bilinear transformed filters. Whether a device really calculates like this has to be measured.
+ * Bilinear transformed filters. EQ and crossovers are checked by measurement at the 4x4 Mini, see
+ * bridge/test/dsp.test.ts. A driver for another DSP needs its own measurement.
  */
 std::complex<double> response(const QJsonObject &output, double frequency, double sampleRate, bool withDelay = true);
 

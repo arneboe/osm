@@ -22,6 +22,8 @@
 
 #include <QJsonArray>
 
+#include "audio/client.h"
+#include "control/approval.h"
 #include "control/limits.h"
 #include "control/objectaccess.h"
 #include "generator/generator.h"
@@ -34,9 +36,13 @@ Noise::Noise(std::shared_ptr<Generator> generator, Limits *limits, QObject *pare
     m_timer.setInterval(TICK);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &Noise::tick);
+    // new limits apply immediately, also to a level which was allowed before
+    connect(m_limits, &Limits::changed, this, [this]() {
+        m_louder = false;
+    });
 }
 
-QJsonObject Noise::start(const QJsonObject &params)
+QJsonObject Noise::start(const QJsonObject &params, const QStringList &approved)
 {
     if (!m_running && m_generator->getEnabled()) {
         throw Error("the user has already turned on the generator, stop it first");
@@ -45,26 +51,21 @@ QJsonObject Noise::start(const QJsonObject &params)
         throw Error("the noise is just fading out, try again in a second");
     }
 
+    if (!m_generator->missingDevice().isEmpty()) {
+        throw Error(QString("the selected output device \"%1\" is not available, and nothing plays on another one instead. Check the "
+                            "interface, or select a device with deviceId of the target generator").arg(m_generator->missingDevice()));
+    }
+
     auto level    = params["level"].toDouble(NAN);
     auto duration = params["duration"].toDouble(NAN);
     if (!std::isfinite(level) || !std::isfinite(duration) || duration <= 0) {
         throw Error("level (dBFS) and duration (s) are required");
     }
-    if (level > m_limits->ceiling()) {
-        throw Error(QString("%1 dBFS is above the limit of %2 dBFS").arg(level).arg(m_limits->ceiling()));
-    }
-    if (duration > m_limits->maxDuration()) {
-        throw Error(QString("%1 s is above the limit of %2 s").arg(duration).arg(m_limits->maxDuration()));
-    }
-
     auto types = m_generator->getAvailableTypes().toStringList();
     auto type  = params["type"].toString(types.value(m_generator->getType()));
     auto index = types.indexOf(type);
     if (index < 0) {
         throw Error("unknown signal " + type + ", possible: " + types.join(", "));
-    }
-    if (!m_limits->allowedTypes().contains(type)) {
-        throw Error(type + " is not allowed by the limits, allowed: " + m_limits->allowedTypes().join(", "));
     }
 
     auto channels = m_generator->channels();
@@ -80,6 +81,19 @@ QJsonObject Noise::start(const QJsonObject &params)
     if (m_running && (index != m_generator->getType() || channels != m_generator->channels())) {
         throw Error("stop the noise before changing signal or channels");
     }
+
+    QStringList beyond;
+    if (level > m_limits->ceiling()) {
+        beyond.append(tr("Noise with %1 dBFS, limit: %2 dBFS").arg(level).arg(m_limits->ceiling()));
+    }
+    if (duration > m_limits->maxDuration()) {
+        beyond.append(tr("Noise for %1 s, limit: %2 s").arg(duration).arg(m_limits->maxDuration()));
+    }
+    if (!m_limits->allowedTypes().contains(type)) {
+        beyond.append(tr("Signal %1, allowed: %2").arg(type, m_limits->allowedTypes().join(", ")));
+    }
+    NeedsApproval::require(beyond, approved);
+    m_louder = level > m_limits->ceiling();
 
     if (!m_running) {
         m_userGain = m_generator->gain();
@@ -151,7 +165,7 @@ void Noise::tick()
         return;
     }
     // if the limits were tightened in the meantime, they apply immediately
-    auto goal = std::min(m_level, m_limits->ceiling());
+    auto goal = m_louder ? m_level : std::min(m_level, m_limits->ceiling());
     // a pause of the GUI thread must not become a jump in level
     auto step = m_limits->fadeRate() * std::min(seconds, 0.25);
     setCurrent(std::min(goal, m_current + step));
@@ -208,6 +222,7 @@ QJsonObject Noise::status() const
 {
     QJsonObject result {{"running", m_running}};
     if (m_running) {
+        result["device"]      = audio::Client::getInstance()->deviceName(m_generator->deviceId());
         result["level"]       = m_level;
         result["current"]     = std::round(m_current * 10) / 10;
         result["secondsLeft"] = std::round(secondsLeft() * 10) / 10;

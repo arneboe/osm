@@ -43,6 +43,7 @@ SOURCES += src/main.cpp \
     src/chart/magnitudeplot.cpp \
     src/chart/xyplot.cpp \
     \
+    src/control/approval.cpp \
     src/control/chat.cpp \
     src/control/controlserver.cpp \
     src/control/limits.cpp \
@@ -254,6 +255,7 @@ HEADERS += \
     src/remote/network.h \
     src/remote/remoteclient.h \
     src/remote/server.h \
+    src/control/approval.h \
     src/control/chat.h \
     src/control/controlserver.h \
     src/control/limits.h \

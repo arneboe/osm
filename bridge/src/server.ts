@@ -13,7 +13,7 @@ const server = new McpServer({ name: "osm-bridge", version: "0.1.0" });
 
 const target = z.string().describe(
   "What to address: 'generator', 'target' (target curve), 'appearance', 'charts' (count = number of charts), " +
-    "'limits' (limits for noise, change them only when the user asks), 'settings' (settings window: visible, page), " +
+    "'limits' (limits for noise, the user has to allow every change in a popup), 'settings' (settings window: visible, page), " +
     "'dspWindow' (DSP window: visible, page 0-2 = channel, presets, changes, kind 'in' or 'out', channel from 0), " +
     "'chart:1'..'chart:3' (type), 'plot:1'..'plot:3' (axes and options of that chart), " +
     "'source:<uuid>' (a trace), 'list' (all traces) or 'list:<uuid>' (content of a group or equalizer)",
@@ -64,7 +64,7 @@ server.registerTool(
     description:
       "Writes properties of a target and returns the values OSM has afterwards. They can differ from the request, " +
       "because OSM rounds or limits some values.",
-    inputSchema: { target, values: z.record(z.string(), z.any()) },
+    inputSchema: { target, values: z.record(z.string(), z.any()), reason: z.string().optional().describe("shown to the user if they have to allow it") },
   },
   (args) => run(async () => json(await osm.request("set", args))),
 );
@@ -129,13 +129,15 @@ server.registerTool(
     description:
       "Starts the generator: fade-in, then the given level, then off by itself after the duration (which includes " +
       "the fade-in). Returns immediately, fadeIn tells how many seconds the fade-in takes. Call it again to change " +
-      "level or duration while it runs. The limits are in osm_status and belong to the user. If a noise ended with " +
+      "level or duration while it runs. Beyond the limits in osm_status a popup in OSM asks the user every time, and this " +
+      "waits for the answer. The answer contains the output device: check that it is the right one. If a noise ended with " +
       "'STOP pressed by the user' (osm_status, noise.ended), do not start again until the user says so.",
     inputSchema: {
       level: z.number().max(0).describe("generator level in dBFS"),
       duration: z.number().positive().describe("seconds"),
       type: z.string().optional().describe("signal, e.g. 'Pink'. Default: the one selected in OSM"),
       channels: z.array(z.number().int().min(0)).optional().describe("output channels, 0 = first"),
+      reason: z.string().optional().describe("shown to the user if they have to allow it"),
     },
   },
   (args) =>

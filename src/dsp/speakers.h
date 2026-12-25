@@ -34,7 +34,7 @@ namespace dsp {
  *
  *   {"speaker": text, "highPassMin": Hz or "none", "lowPassMax": Hz or "none", "source": where the limits are from}
  *
- * A limit which is missing is unknown. Then Claude has to ask or to look into the datasheet first.
+ * Beyond a limit Claude needs the permission of the user. A limit which is missing is unknown, then there is no check.
  */
 class Speakers : public QObject
 {
@@ -60,14 +60,14 @@ public:
     //! for the user interface, false if the value makes no sense
     Q_INVOKABLE bool edit(int output, const QString &key, const QVariant &value);
 
-    //! throws Error if Claude must not set these filters
-    void check(int output, const QJsonObject &highPass, const QJsonObject &lowPass) const;
+    //! which limits these filters exceed, empty if none. A filter which is empty is not checked
+    QStringList exceeded(int output, const QJsonObject &highPass, const QJsonObject &lowPass) const;
 
 signals:
     void changed();
 
 private:
-    void checkFilter(int output, const char *limitName, const char *what, const QJsonObject &filter, bool lowest) const;
+    QString exceeded(int output, const char *limitName, const QString &what, const QJsonObject &filter, bool lowest) const;
 
     std::shared_ptr<SourceList> m_sourceList;
     QJsonObject m_outputs;

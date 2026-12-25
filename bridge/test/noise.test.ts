@@ -2,7 +2,7 @@
 // not exist, and the level is measured with OSM's internal loop from the generator.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -21,7 +21,26 @@ const start = (params: object) => osm.request<any>("noise_start", { type: "White
 const noise = async () => (await osm.request<any>("status")).noise;
 const generator = async () => (await osm.request<any>("status")).generator;
 const level = async () => (await osm.request<any>("get", { target: source, names: ["referenceLevel"] })).referenceLevel as number;
-const setLimits = (values: object) => osm.request("set", { target: "limits", values });
+/** the user in front of the popup. Returns what it showed */
+async function answer(allow: boolean): Promise<string[]> {
+  for (let i = 0; i < 40; i++, await wait(25)) {
+    const { actions } = await osm.request<any>("test_answer");
+    if (!actions) continue;
+    await osm.request("test_answer", { allow });
+    return actions;
+  }
+  throw new Error("OSM does not ask the user");
+}
+async function setLimits(values: object): Promise<void> {
+  const call = osm.request("set", { target: "limits", values });
+  await answer(true);
+  await call;
+}
+async function refused(params: object, pattern: RegExp): Promise<void> {
+  const call = assert.rejects(start(params), /the user has not allowed this/);
+  assert.match((await answer(false)).join(), pattern);
+  await call;
+}
 async function ended(maxMs = 1500): Promise<string> {
   for (const end = Date.now() + maxMs; Date.now() < end; await wait(50)) {
     const state = await noise();
@@ -31,6 +50,7 @@ async function ended(maxMs = 1500): Promise<string> {
 }
 
 before(async () => {
+  writeFileSync(join(folder, "settings.sosm"), "[generator]\ndeviceId=Unplugged interface\n");
   program = spawn(process.env.OSM_EXE ?? "", { env: { ...process.env, OSM_DATA_FOLDER: folder.replaceAll("\\", "/") }, stdio: "ignore" });
   for (let i = 0; i < 100 && !existsSync(controlFile); i++) await wait(100);
   source = "source:" + (await osm.request<any>("status")).sources[0].uuid;
@@ -46,10 +66,23 @@ after(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-test("limits are enforced and nothing starts", async () => {
-  await assert.rejects(start({ level: -11, duration: 5 }), /above the limit of -12 dBFS/);
-  await assert.rejects(start({ level: -30, duration: 61 }), /above the limit of 60 s/);
-  await assert.rejects(start({ level: -30, duration: 5, type: "Sin" }), /not allowed/);
+test("no noise on another output while the selected one is missing", async () => {
+  assert.equal((await generator()).missingDevice, "Unplugged interface");
+  await assert.rejects(start({ level: -30, duration: 5 }), /"Unplugged interface" is not available/);
+  assert.equal((await generator()).enabled, false);
+  const { id, name } = (await osm.request<any[]>("devices")).find((device) => device.default && device.outputs.length);
+  await osm.request("set", { target: "generator", values: { deviceId: id } });
+  await wait(100);
+  assert.equal((await generator()).missingDevice, "");
+  assert.equal((await start({ level: -60, duration: 5 })).device, name);
+  await osm.request("noise_stop");
+  await ended();
+});
+
+test("beyond the limits the user is asked, and nothing starts without permission", async () => {
+  await refused({ level: -11, duration: 5 }, /-11 dBFS, limit: -12 dBFS/);
+  await refused({ level: -30, duration: 61 }, /61 s, limit: 60 s/);
+  await refused({ level: -30, duration: 5, type: "Sin" }, /Signal Sin, allowed: Pink, White/);
   await assert.rejects(start({ level: -30, duration: 5, type: "Sinus" }), /unknown signal/);
   await assert.rejects(start({ level: -30, duration: 5, channels: [] }), /no output channel/);
   await assert.rejects(start({ duration: 5 }), /required/);
@@ -108,6 +141,20 @@ test("changing the level: quieter at once, louder with fade-in, settings are loc
   await osm.request("noise_stop");
   assert.equal(await ended(), "stopped by Claude");
   assert.equal((await generator()).enabled, false);
+});
+
+test("a level which the user has allowed is reached, until the limits change", async () => {
+  const call = start({ level: -10, duration: 20 });
+  await answer(true);
+  await call;
+  await wait(2300);
+  assert.equal((await noise()).current, -10);
+  await setLimits({ ceiling: -13 });
+  await wait(150);
+  assert.equal((await noise()).current, -13);
+  await setLimits({ ceiling: -12 });
+  await osm.request("noise_stop");
+  await ended();
 });
 
 test("dead man's switch: silent bridge", async () => {

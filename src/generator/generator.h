@@ -40,6 +40,7 @@ class Generator : public QObject
     //Available generator types. Constant list.
     Q_PROPERTY(QVariant types READ getAvailableTypes CONSTANT)
     Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged)
+    Q_PROPERTY(QString missingDevice READ missingDevice NOTIFY missingDeviceChanged)
 
     //Frequency
     Q_PROPERTY(int frequency READ frequency WRITE setFrequency NOTIFY frequencyChanged)
@@ -56,6 +57,7 @@ class Generator : public QObject
     Q_PROPERTY(bool evenPolarity READ evenPolarity WRITE setEvenPolarity NOTIFY evenPolarityChanged)
 
 private:
+    QString m_missingDevice;
     GeneratorThread m_thread;
     Settings *m_settings;
 
@@ -111,6 +113,11 @@ public:
 
     audio::DeviceInfo::Id deviceId() const;
     void setDeviceId(const audio::DeviceInfo::Id &deviceId);
+    //! selected device which is not available, empty if everything is fine. Until it appears, deviceId is another one
+    QString missingDevice() const
+    {
+        return m_missingDevice;
+    }
 
     QSet<int> channels() const;
     void setChannels(const QSet<int> &channels);
@@ -139,6 +146,7 @@ signals:
     void gainChanged(float);
     void durationChanged(float);
     void deviceIdChanged(audio::DeviceInfo::Id);
+    void missingDeviceChanged();
     void channelsChanged(QSet<int>);
     void channelsChangedQList(QList<QVariant>);
     void evenPolarityChanged(bool);

@@ -106,6 +106,8 @@ signals:
     void gainChanged(float);
     void durationChanged(float);
     void deviceIdChanged(audio::DeviceInfo::Id);
+    //! see Generator::missingDevice
+    void missingDeviceChanged(QString);
     void deviceError();
     void sampleOut(float);
     void channelsChanged(QSet<int>);
@@ -116,7 +118,9 @@ private:
     void updateAudio();
 
     static GeneratorThread *s_instance;
-    audio::DeviceInfo::Id m_deviceId;
+    audio::DeviceInfo::Id m_deviceId, m_missingDevice;
+    void setMissingDevice(const audio::DeviceInfo::Id &deviceId);
+    void selectMissingDevice();
     audio::Stream *m_audioStream;
     QList<OutputDevice *> m_sources;
     QSet<int> m_channels;

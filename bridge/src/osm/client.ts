@@ -100,9 +100,14 @@ export class OsmClient {
     while ((end = this.#buffer.indexOf("\n")) >= 0) {
       const line = this.#buffer.slice(0, end);
       this.#buffer = this.#buffer.slice(end + 1);
-      const message = JSON.parse(line) as { id: number; result?: unknown; error?: string };
+      const message = JSON.parse(line) as { id: number; result?: unknown; error?: string; waiting?: boolean };
       const pending = this.#pending.get(message.id);
       if (!pending) continue;
+      if (message.waiting) {
+        // the user has to allow it in a popup. OSM answers in any case, also if nobody clicks
+        clearTimeout(pending.timer);
+        continue;
+      }
       this.#pending.delete(message.id);
       clearTimeout(pending.timer);
       if (message.error !== undefined) pending.reject(new OsmError(message.error));

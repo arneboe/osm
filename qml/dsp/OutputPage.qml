@@ -119,7 +119,7 @@ Flickable {
                         }
                         ToolTip.visible: hovered
                         ToolTip.delay: 600
-                        ToolTip.text: qsTr("Hz, or \"none\". While it is unknown, Claude asks before it changes this filter")
+                        ToolTip.text: qsTr("Hz, or \"none\". Claude has to ask before it goes beyond this limit")
                     }
                 }
             }
@@ -207,7 +207,7 @@ Flickable {
 
             RowLayout {
                 Label { text: qsTr("Limiter"); font.bold: true }
-                Label { text: dsp.limiterUnlocked ? qsTr("Claude may change it") : qsTr("locked for Claude"); opacity: 0.6 }
+                Label { text: qsTr("Claude has to ask before it changes this"); opacity: 0.6 }
             }
             Flow {
                 Layout.fillWidth: true

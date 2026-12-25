@@ -41,6 +41,8 @@ class Controller;
 
 namespace control {
 
+class Approval;
+
 /**
  * Local control interface, used by the bridge in /bridge.
  *
@@ -49,6 +51,7 @@ namespace control {
  *
  *   request:  {"id": 1, "method": "get", "params": {...}}
  *   response: {"id": 1, "result": ...}  or  {"id": 1, "error": "text"}
+ *   before that, if the user has to allow it first: {"id": 1, "waiting": true}
  *
  * The first request of a connection has to be "hello" with the token.
  * Everything runs in the GUI thread, just like the QML user interface.
@@ -74,6 +77,7 @@ public:
     void addTarget(const QString &name, QObject *object);
     void setNoise(Noise *noise);
     void setDsp(dsp::Controller *dsp);
+    void setApproval(Approval *approval);
     //! main window, gives access to the charts
     void setWindow(QObject *window);
 
@@ -107,8 +111,15 @@ private:
 
     void onNewConnection();
     void onReadyRead(QTcpSocket *socket);
+    //! approved: actions which the user has allowed for this request
+    void execute(const QString &method, QJsonObject params, const QJsonValue &id, QTcpSocket *socket, const QStringList &approved = {});
     //! requests for the DSP, the answer comes later
-    void requestDsp(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket);
+    void requestDsp(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket,
+                    const QStringList &approved = {});
+    //! shows the popup, repeats the request if the user allows it
+    void askUser(const QString &method, const QJsonObject &params, const QJsonValue &id, QTcpSocket *socket, const QStringList &actions);
+    //! a request which changes something, for the list in the settings window
+    bool isChange(const QString &method) const;
     void reply(QTcpSocket *socket, const QJsonValue &id, const QJsonValue &result, const QString &error = {});
     bool listen();
     void close();
@@ -119,7 +130,9 @@ private:
     QString describeCall(const QString &method, const QJsonObject &params) const;
     QString displayName(const QJsonValue &value) const;
 
-    QJsonValue handle(const QString &method, const QJsonObject &params, QTcpSocket *socket);
+    QJsonValue handle(const QString &method, const QJsonObject &params, QTcpSocket *socket, const QStringList &approved);
+    //! the limits for noise belong to the user
+    void requireLimits(const QJsonObject &values, const QStringList &approved) const;
     QJsonObject status() const;
     QJsonArray  sources(SourceList *list) const;
     QJsonObject image(const QJsonObject &params) const;
@@ -135,6 +148,7 @@ private:
     QHash<QString, QObject *>   m_targets;
     Noise                      *m_noise  = nullptr;
     dsp::Controller            *m_dsp    = nullptr;
+    Approval                   *m_approval = nullptr;
     QObject                    *m_window = nullptr;
     QTcpServer                  m_server;
     QString                     m_token;

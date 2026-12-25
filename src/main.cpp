@@ -45,6 +45,7 @@
 #include "control/chat.h"
 #include "control/controlserver.h"
 #include "control/limits.h"
+#include "control/approval.h"
 #include "control/noise.h"
 #include "control/webpage.h"
 #include "dsp/controller.h"
@@ -108,12 +109,14 @@ int main(int argc, char *argv[])
     server.setSourceList(sourceList);
 
     control::Noise noise(generator, &limits);
+    control::Approval approval;
     control::ControlServer controlServer(settings.getGroup("claudeControl"), sourceList);
     controlServer.addTarget("generator", generator.get());
     controlServer.addTarget("target", t);
     controlServer.addTarget("appearance", &appearence);
     controlServer.addTarget("limits", &limits);
     controlServer.setNoise(&noise);
+    controlServer.setApproval(&approval);
     dsp::Controller dspController(settings.getGroup("dsp"), sourceList, &speakers, &noise);
     controlServer.setDsp(&dspController);
     control::Chat chat(settings.getGroup("claudeControl"));
@@ -159,6 +162,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("remoteClient", &client);
     engine.rootContext()->setContextProperty("claudeControl", &controlServer);
     engine.rootContext()->setContextProperty("claudeLimits", &limits);
+    engine.rootContext()->setContextProperty("claudeApproval", &approval);
     engine.rootContext()->setContextProperty("claudeChat", &chat);
     engine.rootContext()->setContextProperty("dsp", &dspController);
     engine.rootContext()->setContextProperty("dspSpeakers", &speakers);

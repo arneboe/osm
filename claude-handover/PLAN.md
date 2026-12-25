@@ -1,6 +1,6 @@
 # Plan: Claude measures and tunes the PA with Open Sound Meter
 
-Written 2026-12-24. Status (2026-12-25): **phase 1 is done, phase 2 and 3 are built.** The driver is tested on the real 4x4 Mini. Next: measure the filters of the DSP and compare them with the calculation (phase 2).
+Written 2026-12-24. Status (2026-12-25): **phase 1 is done, phase 2 and 3 are built.** The driver is tested on the real 4x4 Mini. All filters of the DSP are measured, and the calculation is corrected (phase 2). Next: phase 4, safe measuring.
 Background is in [HANDOVER.md](HANDOVER.md). Where the two differ, this plan applies: the handover still recommends starting without OSM changes.
 
 ## 1. Goal
@@ -16,7 +16,7 @@ A laptop in a club runs OSM. Arne mostly talks to Claude and watches OSM while i
 
 OSM also becomes a complete frontend for the DSP: Arne can control the DSP there, with or without Claude, and sees every change Claude makes.
 
-This runs without confirmations: Claude does not ask before noise or DSP changes. **The one exception is the DSP's limiter, which Claude may only change after Arne explicitly allows it** (decided by Arne on 2026-12-24).
+This runs without confirmations: Claude does not ask before noise or DSP changes. **Where there is a limit, OSM asks Arne in a popup, and Claude waits for the answer** (decided by Arne on 2026-12-25, replaces the lock of the limiter): limiter, crossover beyond the limit of a speaker, noise beyond the limits, changing one of these limits, overwriting one of Arne's presets, recalling a preset with unknown content.
 
 ## 2. Main decisions
 
@@ -32,7 +32,7 @@ This runs without confirmations: Claude does not ask before noise or DSP changes
 | Other DSPs later | The window and the bridge only know a general DSP model; each device gets its own driver | Arne wants to use different DSPs later |
 | Safety limits | **Stored in the OSM project file, edited in OSM's settings window** (decided by Arne on 2026-12-24), enforced by OSM | They depend on the venue and speakers. OSM controls both the noise and the DSP, so it can enforce them in one place |
 | Settings | One settings window in OSM for everything new | One place for Arne |
-| Confirmations | None, and no arming. Only the DSP limiter is locked | Decided by Arne on 2026-12-24 |
+| Confirmations | None, and no arming. Only what a limit forbids needs a click in a popup in OSM | Decided by Arne on 2026-12-25. Settings which have to be changed first were annoying |
 | Client | Claude Code recommended | It can also run its own analysis scripts on the saved raw data |
 
 ### Location
@@ -149,7 +149,7 @@ One window in OSM for everything new, opened from the menu and with a shortcut:
 | Claude | Connection on/off and status, list of what Claude did | This PC |
 | Limits | Noise limits from section 7 | Project |
 | Speakers | Per DSP output: speaker model, **lowest allowed high pass, highest allowed low pass**, source of each value | Project |
-| DSP | Device and connection, preset slot for the result, **switch "Claude may change the limiter"** | Device: this PC. Slot: project. Switch: never saved, always off after a start |
+| DSP | Device and connection, preset slot for the result | Device: this PC. Slot: this PC |
 | Measuring | Target curve, SNR thresholds, number of recordings | Project |
 
 A STOP button for the noise is visible in the main window whenever Claude is connected.
@@ -200,9 +200,9 @@ The driver has a fixed list of commands; everything else is impossible to send. 
 |---|---|---|---|
 | Read | `10 12 13 14 27 29 40` | yes | yes |
 | Change | `31 32` crossover, `33 3c` EQ, `34` gain, `35` mute, `36` polarity, `38` delay, `3a` routing, `3d` name, `3e` noise gate, `3b` link | yes | yes |
-| **Limiter** | `30` | yes | **only while the switch in the DSP window is on** |
-| Recall a preset | `20` | yes | only if its content is known to OSM and does not change the limiter |
-| Store a preset | `26 21`, never slot 0 | yes | only into free presets, or into the one Arne has selected for Claude |
+| **Limiter** | `30` | yes | **after a click in the popup** |
+| Recall a preset | `20` | yes | yes. Popup if its content is unknown or if it changes the limiter |
+| Store a preset | `26 21`, never slot 0 | yes | free presets, or the one Arne has selected for Claude. Popup for others |
 | The DSP's own noise | `39` | yes | yes. **OSM's time limit does not apply to it yet**, so Claude uses OSM's generator instead |
 | Lock with PIN | `2d 2e 2f` | not built in | not built in |
 | Bootloader, factory reset, raw memory, reboot | `04 08 1a 23 25` and everything unknown | not built in | not built in |
@@ -210,12 +210,12 @@ The driver has a fixed list of commands; everything else is impossible to send. 
 The last two rows are missing for technical reasons: they can lock the device for good or erase its presets.
 
 **Not as documented (found on Arne's device on 2026-12-25):**
-- **`24` followed by `28` does not only read a stored preset, it loads the preset into the running settings**, limiter included. The driver therefore cannot send it. The content of a preset is only known to OSM if OSM has stored or recalled it since the connection. All others only Arne can recall.
+- **`24` followed by `28` does not only read a stored preset, it loads the preset into the running settings**, limiter included. The driver therefore cannot send it. The content of a preset is only known to OSM if OSM has stored or recalled it since the connection. For all others OSM asks Arne before Claude recalls them.
 - The bypass bits of the EQ bands are 16 bits per output (memory 412-419), not 8. "EQ off" is one bit per output in byte 428.
 - Linked channels: OSM writes a change to all of them itself. Whether the device would also do that is not known.
 - One change takes about 150 ms, including reading everything back.
 
-**Recalling a preset or copying a channel also overwrites the limiter.** OSM therefore compares the limiter values first. If they differ and the switch is off, it refuses the command from Claude. When Claude goes back to an earlier state or restores a backup, the limiter stays as it is.
+**Recalling a preset or copying a channel also overwrites the limiter.** OSM therefore compares the limiter values first. If they differ, it asks Arne in the popup. The same applies when Claude goes back to an earlier state or restores a backup.
 
 ### The DSP window in OSM
 A complete frontend that also works without Claude:
@@ -248,12 +248,12 @@ A new DSP then needs a new driver and nothing else, as long as its functions fit
 ### Before a session
 - Arne has a physical way to mute the PA within reach. This is the only stop that works in every failure.
 - The limits come from the open project and can be changed in the settings window at any time.
-- OSM enforces them automatically: a value beyond a limit is refused and Claude is told why. No confirmation is involved.
-- Claude does not loosen a limit on its own. If one is in the way, it says so.
-- **The limiter lock is enforced by OSM.** The bridge has no command for the switch, so only Arne can turn it on, in the DSP window. It is always off after the start.
+- OSM enforces them automatically: before anything beyond a limit happens, a popup asks Arne. It shows old and new values and the reason. Refused or not answered within 5 minutes: nothing changes.
+- The popup belongs to exactly these values. If something changes in the meantime, OSM asks again.
+- **OSM enforces this** (`src/control/approval.h`). The bridge has no command to answer the popup. It stays in front, never takes the keyboard, and "Allow" works only after 0.7 s, so that nobody allows something by accident.
 
 ### Noise limits (defaults for a new project, Arne decides)
-These only concern the noise. The DSP has the limiter lock and the crossover limits below.
+These only concern the noise. The DSP has the limiter and the crossover limits below.
 
 | Limit | Value |
 |---|---|
@@ -271,7 +271,7 @@ Claude may change the high pass and low pass of every speaker. The output page o
 | State | Meaning |
 |---|---|
 | **Not set** (default) | Claude has to find the limit before it changes this filter |
-| Set to a value | OSM refuses changes by Claude beyond it, including through a preset or a copied channel |
+| Set to a value | OSM asks Arne in the popup before Claude goes beyond it, including through a preset or a copied channel |
 | No limit | Deliberately chosen, e.g. for the low pass of a full-range top |
 
 - **Finding a limit:** Claude asks for the speaker model and looks it up in the manufacturer's datasheet, or Arne gives the value. Claude enters it together with the source, so it can be checked later.
@@ -423,9 +423,19 @@ A cable from output to input is enough for testing. Amps and speakers are best l
 - Connect: interface out -> DSP -> interface in. No amp. Claude starts the noise.
 - Read the DSP model by USB.
 - First read and back up, then write individual parameters.
-- Measure all filter types and compare them with the calculation. The filter shapes are only assumed so far.
+- Measure all filter types and compare them with the calculation. Done.
 
-**State 2026-12-25:** driver, simulated DSP and a copy of the Mini at protocol level (for tests) are built. Tested on the real device: every kind of value arrives and is read back, the limiter is refused, and going back restores all 450 bytes of the memory. Not tested on the device, on purpose: limiter, test tone, storing and recalling presets. **Still open: measuring the filters.** The shapes in `src/dsp/response.cpp` are assumed until then.
+**State 2026-12-25:** driver, simulated DSP and a copy of the Mini at protocol level (for tests) are built. Tested on the real device: every kind of value arrives and is read back, the limiter was refused, and going back restores all 450 bytes of the memory. Not tested on the device, on purpose: limiter, test tone, storing and recalling presets.
+
+**EQ measured on 2026-12-25** (output 1, each filter relative to the same output with all bands off, 45 Hz to 3.8 kHz): all 7 types agree with the calculation within 0.03 dB rms, 0.2 dB at most (high pass 0.05 and 0.4, the largest deviation at 50 Hz where it is already 24 dB down).
+- Peak and shelves use the definition of Q by Zoelzer, not the one of the "Audio EQ Cookbook" as assumed before. That would have been up to 3.5 dB wrong for a peak and 9 dB for a narrow shelf.
+- The first order all-pass is inverted at low frequencies.
+- The measured values are a test in `bridge/test/dsp.test.ts`.
+- The path through the DSP also has a high pass of first order at about 6 Hz, probably the coupling of the converters. Not in the calculation.
+
+**Crossovers measured on 2026-12-25** (output 1, high pass 199 Hz and low pass 3032 Hz at once, down to -30 dB): all 10 types agree within 0.05 dB rms. The largest deviations, up to 0.5 dB, are below 65 Hz where the high pass is already 24 dB down or more. The Bessel types needed a small correction (scaling after the bilinear transform). A peak at 10 kHz and a high shelf at 6 kHz agree within 0.03 dB.
+
+**Found on the way:** OSM restored the audio devices before the list of ASIO drivers was loaded, and then silently used the default device of Windows, so noise came out of the PC speakers. Now it switches when the driver appears, and Claude's noise is refused while the selected output is missing.
 
 **Done when:** measurement and calculation agree within 0.3 dB, and a restore returns the exact original state.
 
@@ -448,7 +458,7 @@ Requested by Arne on 2026-12-24.
 
 ### Phase 4: Safe measuring
 - `measure`, noise floor, all limits, settings page Measuring.
-- Check that Claude cannot change the limiter in any way while the switch is off, or exceed a crossover limit, including presets, copies and restore.
+- Check that Claude cannot change the limiter or exceed a crossover limit without the popup, including presets, copies and restore.
 - Provoke failures: pull the reference cable, kill the bridge, disconnect the internet, unplug the DSP. Still without speakers.
 
 **Done when:** the noise stops by itself in every case.

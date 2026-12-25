@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { OsmClient } from "../src/osm/client.ts";
 
 const exe = process.env.OSM_EXE ?? "";
 const folder = mkdtempSync(join(tmpdir(), "osm-test-"));
@@ -31,6 +32,22 @@ async function fails(pattern: RegExp, name: string, args: object = {}): Promise<
   const { error, content } = await call(name, args);
   assert.equal(error, true, "expected an error, got " + content[0]?.text);
   assert.match(content[0]!.text!, pattern);
+}
+/** a call for which the user clicks "Allow" in the popup */
+async function allowed(name: string, args: object): Promise<any> {
+  const user = new OsmClient(async () => JSON.parse(await readFile(controlFile, "utf8")));
+  const call = ok(name, args);
+  try {
+    for (let i = 0; i < 40; i++, await wait(50)) {
+      if ((await user.request<any>("test_answer")).actions) {
+        await user.request("test_answer", { allow: true });
+        return await call;
+      }
+    }
+    throw new Error("OSM does not ask the user");
+  } finally {
+    user.close();
+  }
 }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -143,10 +160,10 @@ test("limits: possible range, saved in the project, default without them", async
   assert.deepEqual((await ok("osm_status")).limits, defaults);
 
   const own = { ceiling: -30, startLevel: -60, fadeRate: 2, maxLevel: 90, maxDuration: 20, allowedTypes: ["Pink"] };
-  assert.deepEqual(await ok("osm_set", { target: "limits", values: own }), own);
-  assert.equal((await ok("osm_set", { target: "limits", values: { ceiling: 6 } })).ceiling, 0);
+  assert.deepEqual(await allowed("osm_set", { target: "limits", values: own }), own);
+  assert.equal((await allowed("osm_set", { target: "limits", values: { ceiling: 6 } })).ceiling, 0);
   await fails(/wrong value for allowedTypes/, "osm_set", { target: "limits", values: { ceiling: -30, allowedTypes: [1] } });
-  await ok("osm_set", { target: "limits", values: own });
+  await allowed("osm_set", { target: "limits", values: own });
 
   const file = join(folder, "limits.osm");
   assert.equal(await ok("osm_invoke", { target: "list", method: "save", arguments: [file] }), true);
@@ -166,8 +183,26 @@ test("limits: possible range, saved in the project, default without them", async
 
   assert.equal(await ok("osm_invoke", { target: "list", method: "load", arguments: [file] }), true);
   assert.deepEqual((await ok("osm_status")).limits, own);
-  await ok("osm_invoke", { target: "limits", method: "reset" });
+  await allowed("osm_invoke", { target: "limits", method: "reset" });
   assert.deepEqual((await ok("osm_status")).limits, defaults);
+});
+
+test("a project keeps the name of an interface which is not plugged in", async () => {
+  const file = join(folder, "device.osm");
+  assert.equal(await ok("osm_invoke", { target: "list", method: "save", arguments: [file] }), true);
+  const project = JSON.parse(await readFile(file, "utf8"));
+  project.list[0].data.deviceName = "Unplugged interface";
+  writeFileSync(file, JSON.stringify(project));
+  assert.equal(await ok("osm_invoke", { target: "list", method: "load", arguments: [file] }), true);
+  const { uuid, missingDevice } = (await ok("osm_status")).sources[0];
+  assert.equal(missingDevice, "Unplugged interface");
+  assert.equal(await ok("osm_invoke", { target: "list", method: "save", arguments: [file] }), true);
+  assert.equal(JSON.parse(await readFile(file, "utf8")).list[0].data.deviceName, "Unplugged interface");
+  const input = (await ok("osm_devices")).find((device: any) => device.inputs.length);
+  if (input) {
+    await ok("osm_set", { target: `source:${uuid}`, values: { deviceId: input.id } });
+    assert.equal((await ok("osm_status")).sources[0].missingDevice, undefined);
+  }
 });
 
 test("settings window", async () => {

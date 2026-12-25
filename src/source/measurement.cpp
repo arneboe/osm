@@ -109,6 +109,11 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
     connect(this, &Measurement::dataChanelChanged, &m_timer, refreshDelays);
     connect(this, &Measurement::referenceChanelChanged, &m_timer, refreshDelays);
     connect(this, &Measurement::deviceIdChanged, &m_timer, refreshDelays);
+    connect(audio::Client::getInstance().get(), &audio::Client::deviceListChanged, this, [this]() {
+        if (!m_missingDevice.isEmpty()) {
+            selectDevice(m_missingDevice);
+        }
+    });
 
     connect(this, &Measurement::averageChanged, this, &Measurement::updateAverage);
     connect(this, &Measurement::windowFunctionTypeChanged, this, &Measurement::updateWindowFunction);
@@ -138,7 +143,7 @@ QJsonObject Measurement::toJSON() const noexcept
     data["dataChanel"]      = static_cast<int>(dataChanel());
     data["referenceChanel"] = static_cast<int>(referenceChanel());
     data["polarity"]        = polarity();
-    data["deviceName"]      = deviceName();
+    data["deviceName"]      = m_missingDevice.isEmpty() ? deviceName() : m_missingDevice;
     data["mode"]            = mode();
     data["inputFilters"]    = static_cast<int>(inputFilter());
 
@@ -351,6 +356,9 @@ audio::DeviceInfo::Id Measurement::deviceId() const
 }
 void Measurement::setDeviceId(const audio::DeviceInfo::Id &deviceId)
 {
+    if (!deviceId.isNull()) {
+        m_missingDevice.clear();
+    }
     if (!deviceId.isNull() && deviceId != m_deviceId) {
         m_error = false;
         emit errorChanged(m_error);
@@ -366,6 +374,10 @@ QString Measurement::deviceName() const
 void Measurement::selectDevice(const QString &name)
 {
     auto id = audio::Client::getInstance()->deviceIdByName(name, audio::Plugin::Direction::Input);
+    if (id.isEmpty()) {
+        // the list of ASIO drivers is loaded in the background, or the interface is not plugged in
+        m_missingDevice = name;
+    }
     setDeviceId(id);
 }
 
