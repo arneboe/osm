@@ -515,6 +515,35 @@ Requested by Arne on 2026-12-24.
 
 Not part of any phase.
 
+### Figures to calculate in OSM
+
+While tuning the first speaker (2026-12-26), many figures were calculated outside OSM with scripts. Decided with Arne on the same day:
+
+- **OSM** shows everything that is useful as a curve or number while measuring, also without Claude.
+- **Python** (`bridge/analysis/`, numpy and scipy) searches for best values. Existing libraries are used instead of writing the maths again.
+- **No duplicates:** when OSM can do something, the bridge reads it from OSM and the Python version goes. Until then the two check each other.
+
+Curves which OSM cannot calculate are imported with a `*` at the end of the name and a note.
+
+**OSM can do this, use it:** quietest and loudest position (Union: Min, Max, type Power), difference of two curves (Union: Subtract, type dB), average with an EQ (Union: Apply), cutting off reflections (Windowing; not compared with `direct_sound` yet).
+
+| # | Figure | Where | State |
+|---|---|---|---|
+| 1 | Curve of a DSP output as a source for calculations, also with planned changes | OSM | Built: `dsp_trace` has the points of the live measurement |
+| 2 | Average of positions with matched levels | OSM | Built: Union, "match levels" |
+| 3 | Spread between positions per frequency (standard deviation over 1/6 octave) | OSM | Built: Union, "Spread" |
+| 4 | Correction which is justified by average and spread (section 9) | Python, `positions` | Built. Could become a curve in OSM |
+| 5 | Expected against measured change, without the share of noise | Python, `check_change` | Built. In OSM possible with 1 and Union, but without removing the noise |
+| 6 | Arrival times of woofer and tweeter at each position, loss at the crossover, better delay | Python, `crossover` | Built |
+| 7 | Driver without DSP filters and reflections; expected sum of both | Python, part of `crossover` | For OSM: divide by a curve, and compare Windowing |
+| 8 | Resonance, Q and extra resistance from a near-field measurement | Python, `closed_box` | Built, stays there |
+| 9 | Disturbed moments during a measurement | Python, part of `measure` | Built. Not in OSM: its coherence shows it at that moment |
+| 10 | Level without the share of noise, signal to noise ratio per band | OSM | Open, see "Tuning coherence" below |
+| 11 | Suggested crossover, delay and EQ | Python | Open. So far only in scripts made for one speaker |
+| 12 | EQ with the filter definitions of the DSP | - | Not needed any more because of 1 |
+
+Also open: the ticks in OSM's list of traces stay on when a trace is hidden by Claude. The charts are right.
+
 ### Tuning coherence
 OSM's live coherence stays as it is: it reacts quickly and stays comparable with other OSM installations. Decisions about EQ use a second coherence, calculated from the recorded mic and reference signals:
 

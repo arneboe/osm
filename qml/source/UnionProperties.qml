@@ -36,7 +36,7 @@ Item {
         RowLayout {
 
             DropDown {
-                model: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply"]
+                model: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply", "Spread"]
                 currentIndex: dataObjectData.operation
                 onCurrentIndexChanged: {
                     dataObjectData.operation = currentIndex;
@@ -54,10 +54,21 @@ Item {
                 model: ["Vector", "Polar", "dB", "Power"]
                 currentIndex: dataObjectData.type
                 onCurrentIndexChanged: dataObjectData.type = currentIndex;
-                enabled: dataObjectData.operation !== UnionSource.Apply
+                enabled: dataObjectData.operation !== UnionSource.Apply && dataObjectData.operation !== UnionSource.Spread
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Complex numbers behaviour")
+            }
+
+            CheckBox {
+                text: qsTr("match levels")
+                visible: [UnionSource.Avg, UnionSource.Min, UnionSource.Max].indexOf(dataObjectData.operation) >= 0
+                         && dataObjectData.type >= 2 // dB or Power. QML does not know enum values in lower case
+                checked: dataObjectData.matchLevels
+                onToggled: dataObjectData.matchLevels = checked
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Brings all sources to the level of the first one between 300 Hz and 3 kHz, for mic positions at different distances")
             }
 
             DropDown {

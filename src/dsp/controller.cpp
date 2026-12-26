@@ -40,6 +40,7 @@
 #include "dsp/response.h"
 #include "dsp/simulated.h"
 #include "dsp/speakers.h"
+#include "source/measurement.h"
 #include "source/stored.h"
 #include "sourcelist.h"
 
@@ -1063,16 +1064,50 @@ QJsonObject Controller::curveFor(const QJsonObject &params) const
     return {{"name", output["name"]}, {"rows", rows}};
 }
 
-static QJsonArray traceData(const QJsonObject &output, double rate)
+//! the points a trace gets: those of another trace, without one 48 per octave
+static std::vector<float> traceFrequencies(const Shared::Source &like)
 {
-    QJsonArray data;
-    for (int i = 0; i < 540; ++i) {
-        auto frequency = 10 * std::pow(2, i / 48.);
-        auto value     = response(output, frequency, rate);
-        auto module    = std::abs(value);
-        data.append(QJsonArray {frequency, module, module, std::arg(value), 1., 0., 0.});
+    std::vector<float> frequencies;
+    if (like) {
+        like->lock();
+        for (unsigned int i = 0; i < like->frequencyDomainSize(); ++i) {
+            frequencies.push_back(like->frequency(i));
+        }
+        like->unlock();
+    }
+    if (frequencies.size() < 2 || frequencies.back() <= 0) { // a measurement without data has no frequencies yet
+        frequencies.clear();
+        for (int i = 0; i < 540; ++i) {
+            frequencies.push_back(static_cast<float>(10 * std::pow(2, i / 48.)));
+        }
+    }
+    return frequencies;
+}
+
+static std::vector<Abstract::Data::FTData> traceData(const QJsonObject &output, double rate, const std::vector<float> &frequencies)
+{
+    std::vector<Abstract::Data::FTData> data(frequencies.size());
+    for (size_t i = 0; i < data.size(); ++i) {
+        // a filter has no phase at 0 Hz
+        auto value = response(output, std::max(frequencies[i], 0.1f), rate);
+        auto point = &data[i];
+        point->frequency = frequencies[i];
+        point->module    = point->magnitude = static_cast<float>(std::abs(value));
+        point->phase.polar(static_cast<float>(std::arg(value)));
+        point->coherence   = 1;
+        point->meanSquared = 0;
     }
     return data;
+}
+
+Shared::Source Controller::liveMeasurement() const
+{
+    for (auto &source : m_sourceList->items()) {
+        if (source && source->active() && std::dynamic_pointer_cast<Measurement>(source)) {
+            return source;
+        }
+    }
+    return Shared::Source {nullptr};
 }
 
 void Controller::addTrace(int output)
@@ -1081,15 +1116,20 @@ void Controller::addTrace(int output)
     if (channel.isEmpty()) {
         return;
     }
+    auto trace = createTrace(channel, tr("DSP out %1 %2").arg(output).arg(channel["name"].toString()),
+                             tr("Calculated from the settings of the DSP, not measured"));
+    m_traces[output] = std::static_pointer_cast<Abstract::Source>(trace);
+}
+
+Shared::Source Controller::createTrace(const QJsonObject &output, const QString &name, const QString &notes) const
+{
+    auto rate  = m_description.value("sampleRate").toDouble(48000);
     auto trace = std::make_shared<Stored>();
-    trace->fromJSON({
-        {"name", tr("DSP out %1 %2").arg(output).arg(channel["name"].toString())}, {"sampleRate", m_description.value("sampleRate")},
-        {"active", true}, {"notes", tr("Calculated from the settings of the DSP, not measured")},
-        {"ftdata", traceData(channel, m_description.value("sampleRate").toDouble(48000))}
-    });
-    auto item = std::static_pointer_cast<Abstract::Source>(trace);
-    m_sourceList->appendItem(Shared::Source {item}, true);
-    m_traces[output] = item;
+    trace->fromJSON({{"name", name}, {"sampleRate", rate}, {"active", true}, {"notes", notes}});
+    trace->setFrequencyDomainData(traceData(output, rate, traceFrequencies(liveMeasurement())));
+    Shared::Source source {std::static_pointer_cast<Abstract::Source>(trace)};
+    m_sourceList->appendItem(source, true);
+    return source;
 }
 
 void Controller::updateTrace(int output)
@@ -1099,9 +1139,15 @@ void Controller::updateTrace(int output)
         m_traces.remove(output);
         return;
     }
-    auto data = trace->toJSON();
-    data["ftdata"] = traceData(m_state.value("outputs").toArray().at(output - 1).toObject(), m_description.value("sampleRate").toDouble(48000));
-    trace->fromJSON(data);
+    std::vector<float> frequencies(trace->frequencyDomainSize());
+    for (unsigned int i = 0; i < frequencies.size(); ++i) {
+        frequencies[i] = trace->frequency(i);
+    }
+    auto data = traceData(m_state.value("outputs").toArray().at(output - 1).toObject(),
+                          m_description.value("sampleRate").toDouble(48000), frequencies);
+    trace->lock();
+    trace->setFrequencyDomainData(std::move(data));
+    trace->unlock();
     emit trace->readyRead();
 }
 
@@ -1202,6 +1248,15 @@ void Controller::request(const QString &method, const QJsonObject &params, const
                 auto output = params["output"].toInt();
                 if (output < 1 || output > m_state.value("outputs").toArray().size()) {
                     throw Error(QString("there is no output %1").arg(output));
+                }
+                if (params.contains("changes")) {
+                    // a plan: stays as it is when the DSP changes
+                    auto channel = applied(m_state, params["changes"].toObject())["outputs"].toArray().at(output - 1).toObject();
+                    auto trace = createTrace(channel, params["name"].toString(tr("DSP out %1 plan").arg(output)),
+                                             tr("Calculated, planned settings of the DSP: ")
+                                             + QJsonDocument(params["changes"].toObject()).toJson(QJsonDocument::Compact));
+                    reply({{"trace", trace.uuid().toString()}}, {});
+                    return;
                 }
                 addTrace(output);
                 reply({{"trace", Shared::Source(m_traces[output].lock()).uuid().toString()}}, {});

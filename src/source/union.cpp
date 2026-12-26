@@ -29,6 +29,7 @@ Union::Union(QObject *parent): Abstract::Source(parent),
     m_timer(nullptr), m_timerThread(nullptr),
     m_operation(Summation),
     m_type(Vector),
+    m_matchLevels(false),
     m_autoName(true)
 {
     setName("Union");
@@ -59,6 +60,7 @@ Shared::Source Union::clone() const
     cloned->setCount(count());
     cloned->setOperation(operation());
     cloned->setType(type());
+    cloned->setMatchLevels(matchLevels());
     cloned->setName(name());
     cloned->setActive(active());
     for (int i = 0; i < count(); ++i) {
@@ -110,6 +112,18 @@ void Union::setType(Type type)
     if (m_type != type) {
         m_type = type;
         emit typeChanged();
+        update();
+    }
+}
+bool Union::matchLevels() const
+{
+    return m_matchLevels;
+}
+void Union::setMatchLevels(bool matchLevels)
+{
+    if (m_matchLevels != matchLevels) {
+        m_matchLevels = matchLevels;
+        emit matchLevelsChanged();
         update();
     }
 }
@@ -229,6 +243,8 @@ void Union::calc() noexcept
 
         if (m_operation == Apply) {
             calcApply(primary);
+        } else if (m_operation == Spread) {
+            calcSpread(primary);
         } else {
             switch (m_type) {
             case Vector:
@@ -294,6 +310,7 @@ void Union::calcPolar(unsigned int count, const Shared::Source &primary) noexcep
                     phase.polar(std::max(phase.arg(), (*it)->phase(i).arg()));
                     break;
                 case Apply:
+                case Spread:
                     Q_ASSERT(false);
                     break;
                 }
@@ -426,6 +443,7 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
                     m_impulseData[offseted].value = std::max(m_impulseData[offseted].value, Complex{(*it)->impulseValue(i)});
                     break;
                 case Apply:
+                case Spread:
                     //calculated in calcApply
                     Q_ASSERT(false);
                     break;
@@ -446,6 +464,7 @@ void Union::calcdB(unsigned int count, const Shared::Source &primary) noexcept
 {
     float magnitude, module, coherence, coherenceWeight;
     Complex phase;
+    const auto factors = levelFactors();
 
     for (unsigned int i = 0; i < primary->frequencyDomainSize(); i++) {
         magnitude = primary->magnitude(i);
@@ -456,34 +475,36 @@ void Union::calcdB(unsigned int count, const Shared::Source &primary) noexcept
 
         for (auto it = m_sources.begin(); it != m_sources.end(); ++it) {
             if (*it && it != m_sources.begin()) {
+                const auto factor = factors[std::distance(m_sources.begin(), it)];
                 switch (m_operation) {
                 case Summation:
                 case Avg:
-                    magnitude += (*it)->magnitude(i);
+                    magnitude += ((*it)->magnitude(i) + 20.f * std::log10(factor));
                     phase += (*it)->phase(i);
-                    module += 20.f * std::log10((*it)->module(i));
+                    module += 20.f * std::log10((*it)->module(i) * factor);
                     break;
                 case Diff:
                 case Subtract: {
-                    magnitude -= (*it)->magnitude(i);
+                    magnitude -= ((*it)->magnitude(i) + 20.f * std::log10(factor));
                     auto p = phase.real * (*it)->phase(i).real + phase.imag * (*it)->phase(i).imag;
                     auto sign = (phase.imag - (*it)->phase(i).imag > 0 ? 1 : -1);
                     phase.real = p / (phase.abs() * (*it)->phase(i).abs());
                     phase.imag = sign * std::sqrt(1 - phase.real * phase.real);
-                    module -= 20.f * std::log10((*it)->module(i));
+                    module -= 20.f * std::log10((*it)->module(i) * factor);
                 }
                 break;
                 case Min:
-                    magnitude = std::min(magnitude, (*it)->magnitude(i));
-                    module = std::min(module, 20.f * std::log10((*it)->module(i)));
+                    magnitude = std::min(magnitude, ((*it)->magnitude(i) + 20.f * std::log10(factor)));
+                    module = std::min(module, 20.f * std::log10((*it)->module(i) * factor));
                     phase.polar(std::min(phase.arg(), (*it)->phase(i).arg()));
                     break;
                 case Max:
-                    magnitude = std::max(magnitude, (*it)->magnitude(i));
-                    module = std::max(module, 20.f * std::log10((*it)->module(i)));
+                    magnitude = std::max(magnitude, ((*it)->magnitude(i) + 20.f * std::log10(factor)));
+                    module = std::max(module, 20.f * std::log10((*it)->module(i) * factor));
                     phase.polar(std::max(phase.arg(), (*it)->phase(i).arg()));
                     break;
                 case Apply:
+                case Spread:
                     Q_ASSERT(false);
                     break;
                 }
@@ -527,6 +548,7 @@ void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcep
 {
     float magnitude, module, coherence, coherenceWeight;
     Complex phase;
+    const auto factors = levelFactors();
 
     for (unsigned int i = 0; i < primary->frequencyDomainSize(); i++) {
         magnitude = std::pow(primary->magnitudeRaw(i), 2);
@@ -537,34 +559,36 @@ void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcep
 
         for (auto it = m_sources.begin(); it != m_sources.end(); ++it) {
             if (*it && it != m_sources.begin()) {
+                const auto factor = factors[std::distance(m_sources.begin(), it)];
                 switch (m_operation) {
                 case Summation:
                 case Avg:
-                    magnitude += std::pow((*it)->magnitudeRaw(i), 2);
+                    magnitude += std::pow((*it)->magnitudeRaw(i) * factor, 2);
                     phase += (*it)->phase(i);
-                    module += std::pow((*it)->module(i), 2);
+                    module += std::pow((*it)->module(i) * factor, 2);
                     break;
                 case Diff:
                 case Subtract: {
-                    magnitude -= std::pow((*it)->magnitudeRaw(i), 2);
+                    magnitude -= std::pow((*it)->magnitudeRaw(i) * factor, 2);
                     auto p = phase.real * (*it)->phase(i).real + phase.imag * (*it)->phase(i).imag;
                     auto sign = (phase.imag - (*it)->phase(i).imag > 0 ? 1 : -1);
                     phase.real = p / (phase.abs() * (*it)->phase(i).abs());
                     phase.imag = sign * std::sqrt(1 - phase.real * phase.real);
-                    module -= std::pow((*it)->module(i), 2);
+                    module -= std::pow((*it)->module(i) * factor, 2);
                 }
                 break;
                 case Min:
-                    magnitude = std::min(magnitude, powf((*it)->magnitudeRaw(i), 2));
-                    module = std::min(module, powf((*it)->module(i), 2));
+                    magnitude = std::min(magnitude, powf((*it)->magnitudeRaw(i) * factor, 2));
+                    module = std::min(module, powf((*it)->module(i) * factor, 2));
                     phase.polar(std::min(phase.arg(), (*it)->phase(i).arg()));
                     break;
                 case Max:
-                    magnitude = std::max(magnitude, powf((*it)->magnitudeRaw(i), 2));
-                    module = std::max(module, powf((*it)->module(i), 2));
+                    magnitude = std::max(magnitude, powf((*it)->magnitudeRaw(i) * factor, 2));
+                    module = std::max(module, powf((*it)->module(i) * factor, 2));
                     phase.polar(std::max(phase.arg(), (*it)->phase(i).arg()));
                     break;
                 case Apply:
+                case Spread:
                     Q_ASSERT(false);
                     break;
                 }
@@ -643,6 +667,99 @@ void Union::calcApply(const Shared::Source &primary) noexcept
     }
 }
 
+std::vector<float> Union::levelFactors() const
+{
+    std::vector<float> factors(m_sources.count(), 1);
+    const bool possible = (m_operation == Avg || m_operation == Min || m_operation == Max) && (m_type == dB || m_type == Power);
+    if (m_operation != Spread && !(m_matchLevels && possible)) {
+        return factors;
+    }
+    double reference = 0;
+    for (int n = 0; n < m_sources.count(); ++n) {
+        auto &source = m_sources[n];
+        if (!source) {
+            continue;
+        }
+        // average power, every octave with the same weight whatever the spacing of the points
+        double sum = 0, weights = 0;
+        for (unsigned int i = 1; i < source->frequencyDomainSize(); ++i) {
+            const double frequency = source->frequency(i);
+            const double power = std::pow(source->magnitudeRaw(i), 2);
+            if (frequency < 300 || frequency > 3000 || !std::isfinite(power)) {
+                continue;
+            }
+            const auto weight = (frequency - source->frequency(i - 1)) / frequency;
+            sum += weight * power;
+            weights += weight;
+        }
+        if (sum <= 0) {
+            continue;
+        }
+        const auto level = std::sqrt(sum / weights);
+        if (reference == 0) {
+            reference = level;
+        }
+        factors[n] = static_cast<float>(reference / level);
+    }
+    return factors;
+}
+
+//! How much the sources differ from each other: standard deviation of their levels in dB, each averaged over 1/6 octave.
+//! Without the average the narrow dips of every room would hide the result. Levels are always matched.
+void Union::calcSpread(const Shared::Source &primary) noexcept
+{
+    const auto size = primary->frequencyDomainSize();
+    const auto factors = levelFactors();
+    std::vector<std::vector<double>> sums; // sum of the power up to a point, one row per source
+    for (int n = 0; n < m_sources.count(); ++n) {
+        if (!m_sources[n]) {
+            continue;
+        }
+        std::vector<double> sum(size + 1, 0);
+        for (unsigned int i = 0; i < size; ++i) {
+            const double power = std::pow(m_sources[n]->magnitudeRaw(i) * factors[n], 2);
+            sum[i + 1] = sum[i] + (std::isfinite(power) ? power : 0);
+        }
+        sums.push_back(std::move(sum));
+    }
+
+    const auto half = std::pow(2.f, 1.f / 12);
+    unsigned int from = 0, to = 0;
+    for (unsigned int i = 0; i < size; ++i) {
+        const auto frequency = primary->frequency(i);
+        while (from < i && primary->frequency(from) < frequency / half) {
+            ++from;
+        }
+        while (to < size && primary->frequency(to) <= frequency * half) {
+            ++to;
+        }
+        double mean = 0, squares = 0;
+        for (auto &sum : sums) {
+            const auto level = 10 * std::log10(std::max((sum[to] - sum[from]) / (to - from), 1e-18));
+            mean += level;
+            squares += level * level;
+        }
+        mean /= sums.size();
+        const auto variance = std::max(0., squares / sums.size() - mean * mean) * sums.size() / (sums.size() - 1);
+
+        float coherence = 1;
+        for (auto &source : m_sources) {
+            if (source) {
+                coherence = std::min(coherence, source->coherence(i));
+            }
+        }
+        m_ftdata[i].frequency = frequency;
+        m_ftdata[i].magnitude = m_ftdata[i].module = static_cast<float>(std::pow(10, std::sqrt(variance) / 20));
+        m_ftdata[i].phase     = {1, 0};
+        m_ftdata[i].coherence = coherence;
+    }
+
+    for (unsigned int i = 0; i < primary->timeDomainSize(); i++) {
+        m_impulseData[i].time = primary->impulseTime(i);
+        m_impulseData[i].value = NAN;
+    }
+}
+
 bool Union::autoName() const
 {
     return m_autoName;
@@ -712,6 +829,7 @@ QJsonObject Union::toJSON() const noexcept
     object["count"]     = count();
     object["type"]      = type();
     object["operation"] = operation();
+    object["matchLevels"] = matchLevels();
     object["autoName"]  = autoName();
 
     QJsonArray sources;
@@ -733,6 +851,7 @@ void Union::fromJSON(QJsonObject data, const SourceList *list) noexcept
     }
     setType(static_cast<Type>(data["type"].toInt()));
     setOperation(static_cast<Operation>(data["operation"].toInt()));
+    setMatchLevels(data["matchLevels"].toBool(false));
 
     auto jsonColor = data["color"].toObject();
     QColor c(

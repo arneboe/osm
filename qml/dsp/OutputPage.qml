@@ -160,10 +160,9 @@ Flickable {
             }
             Item { width: 10 }
             Button {
-                flat: true
                 implicitHeight: 34
                 font.capitalization: Font.MixedCase
-                text: qsTr("Show in the charts")
+                text: qsTr("Show curve in the charts")
                 onClicked: dsp.addTrace(page.number)
                 ToolTip.visible: hovered
                 ToolTip.delay: 600

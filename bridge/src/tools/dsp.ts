@@ -155,8 +155,10 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
   server.registerTool(
     "dsp_trace",
     {
-      description: "Puts the calculated curve of an output into OSM's list of traces. It follows later changes, and compare works with it.",
-      inputSchema: { output },
+      description:
+        "Puts the calculated curve of an output into OSM's list of traces. It has the same points as the live measurement, so OSM's " +
+        "math sources can combine both, e.g. Apply. Without changes it follows the DSP; with changes it shows a plan and stays as it is.",
+      inputSchema: { output, changes: changes.optional(), name: z.string().max(24).optional().describe("name of the trace of a plan") },
     },
     (args) => run(async () => json(await osm.request("dsp_trace", args))),
   );

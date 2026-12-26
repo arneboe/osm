@@ -149,7 +149,8 @@ public:
     Q_INVOKABLE void clearError();
     //! magnitude in dB at logarithmic steps from 20 Hz to 20 kHz. Kind: "" now, "proposal", "band3" only this band
     Q_INVOKABLE QVariantList curve(int output, int points, const QString &kind = {}) const;
-    //! puts the calculated curve into the list of traces, it follows later changes
+    //! puts the calculated curve into the list of traces, it follows later changes. It gets the same points as the first
+    //! live measurement, so that math sources can combine both
     Q_INVOKABLE void addTrace(int output);
     //! which preset and whose settings are in a value: "out1.gain" -> "Out1 gain"
     Q_INVOKABLE QString label(const QString &path) const;
@@ -229,6 +230,9 @@ private:
     QJsonArray news();
     QJsonObject curveFor(const QJsonObject &params) const;
     void updateTrace(int output);
+    Shared::Source liveMeasurement() const;
+    //! a new trace with the calculated curve of an output
+    Shared::Source createTrace(const QJsonObject &output, const QString &name, const QString &notes) const;
     Reply forUser();
 
     Settings                   *m_settings;

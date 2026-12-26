@@ -34,11 +34,14 @@ class Union : public Abstract::Source
     Q_PROPERTY(bool autoName READ autoName WRITE setAutoName NOTIFY autoNameChanged)
     Q_PROPERTY(Operation operation READ operation WRITE setOperation NOTIFY operationChanged)
     Q_PROPERTY(Type type READ type WRITE setType NOTIFY typeChanged)
+    //! brings all sources to the level of the first one between 300 Hz and 3 kHz, for mic positions at different distances.
+    //! Only for average, min and max with the types dB and Power
+    Q_PROPERTY(bool matchLevels READ matchLevels WRITE setMatchLevels NOTIFY matchLevelsChanged)
 
     using SourceVector = QVector<Shared::Source>;
 
 public:
-    enum Operation {Summation, Subtract, Avg, Min, Max, Diff, Apply};
+    enum Operation {Summation, Subtract, Avg, Min, Max, Diff, Apply, Spread};
     enum Type {Vector, Polar, dB, Power};
     const std::map<Operation, QString> operationMap = {
         {Summation, "Sum"},
@@ -47,7 +50,8 @@ public:
         {Min,       "Min"},
         {Max,       "Max"},
         {Diff,      "Diff"},
-        {Apply,     "Apply"}
+        {Apply,     "Apply"},
+        {Spread,    "Spread"}
     };
     const std::map<Type, QString> typeMap = {
         {Vector,    "Vector"},
@@ -81,6 +85,9 @@ public:
     Type type() const;
     void setType(Type type);
 
+    bool matchLevels() const;
+    void setMatchLevels(bool matchLevels);
+
     bool autoName() const;
     void setAutoName(bool autoName);
 
@@ -98,6 +105,7 @@ signals:
     void operationChanged(Union::Operation);
     void needUpdate();
     void typeChanged();
+    void matchLevelsChanged();
     void autoNameChanged();
     void modelChanged();
 
@@ -109,6 +117,9 @@ private:
     void calcdB(unsigned int count, const Shared::Source &primary) noexcept;
     void calcPower(unsigned int count, const Shared::Source &primary) noexcept;
     void calcApply(const Shared::Source &primary) noexcept;
+    void calcSpread(const Shared::Source &primary) noexcept;
+    //! factors for the sources, see matchLevels
+    std::vector<float> levelFactors() const;
     bool checkLoop(Union *source) const;
 
     SourceVector m_sources;
@@ -116,6 +127,7 @@ private:
     QThread m_timerThread;
     Operation m_operation;
     Type m_type;
+    bool m_matchLevels;
     bool m_autoName;
 
     static std::mutex s_calcmutex;

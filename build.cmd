@@ -1,6 +1,6 @@
 @echo off
 rem Builds Open Sound Meter from this folder into app\ and prepares the bridge for Claude. Run it again after a git pull.
-rem Needed: Visual Studio Build Tools 2022 with C++, Qt 5.15.2, Node.js. If one is missing, the command to install it is shown.
+rem Needed: Visual Studio Build Tools 2022 with C++, Qt 5.15.2, Node.js, Python. If one is missing, the command to install it is shown.
 rem Other places can be given with the variables QT, VS and OUT (folder for temporary files).
 setlocal
 set "SRC=%~dp0"
@@ -30,8 +30,16 @@ where node >nul 2>nul || (
     echo Missing: Node.js 24. Install it with
     echo   winget install OpenJS.NodeJS.LTS
 )
+rem not simply "python": other programs bring their own along, and Windows has a fake one that opens the store
+if not defined PYTHON for /f "usebackq delims=" %%i in (`py -3 -c "import sys;print(sys.executable)" 2^>nul`) do set "PYTHON=%%i"
+if not defined PYTHON (
+    set MISSING=1
+    echo Missing: Python 3. Install it with
+    echo   winget install Python.Python.3.14
+)
 if defined MISSING echo Then open a new window and start build.cmd again.& exit /b 1
 node -e "const [a,b]=process.versions.node.split('.');process.exit(a>22||(a==22&&b>=18)?0:1)" || (echo Node.js is too old, at least 22.18 is needed: winget upgrade OpenJS.NodeJS.LTS& exit /b 1)
+"%PYTHON%" -c "import sys;sys.exit(sys.version_info<(3,12))" || (echo Python is too old, at least 3.12 is needed: winget install Python.Python.3.14& exit /b 1)
 
 if not exist "%OUT%" mkdir "%OUT%"
 if not defined WEBVIEW2_SDK set "WEBVIEW2_SDK=%OUT%\webview2-%WEBVIEW2_VERSION%"
@@ -82,6 +90,8 @@ cd /d "%SRC%\bridge" || exit /b 1
 rem Claude itself is part of the VS Code extension, so the optional copy of it (300 MB) is not needed
 if exist node_modules\typescript (call npm install --no-audit --no-fund --loglevel=error) else (call npm ci --omit=dev --omit=optional --no-audit --no-fund --loglevel=error)
 if errorlevel 1 echo The packages of the bridge could not be loaded.& exit /b 1
+if not exist .venv\Scripts\python.exe "%PYTHON%" -m venv .venv || (echo The Python environment could not be created.& exit /b 1)
+.venv\Scripts\python.exe -m pip install --quiet --disable-pip-version-check --only-binary :all: -r analysis\requirements.txt || (echo The Python packages could not be loaded.& exit /b 1)
 echo BUILD OK - start it with "Start OSM.cmd"
 exit /b 0
 
