@@ -216,6 +216,10 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
             m_integratedB += m_fastB[m_swapMap[i]].real;
         }
 
+        // the average, not the sum: otherwise the offset becomes m_size times larger instead of 0, and the rounding of the FFT
+        // spreads it to all frequencies which are the sample rate divided by a power of two, and their multiples
+        m_integratedA /= m_size;
+        m_integratedB /= m_size;
         for (unsigned int i = 0; i < m_size; i++) {
             m_fastA[i] -= m_integratedA;
             m_fastB[i] -= m_integratedB;
