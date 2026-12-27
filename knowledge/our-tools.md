@@ -45,6 +45,7 @@ As of December 2026. If a tool behaves differently, the tool is right: its descr
 - Delay up to 680 ms in steps of 0.02 ms (7 mm).
 - One limiter per output, no separate peak and RMS. See [limiters-and-level.md](limiters-and-level.md).
 - Its Q for peaks and shelves differs from the usual cookbook formula. Always calculate with `dsp_curve`, never with a formula from somewhere else.
+- **High pass of the sub also on the top**, so that both turn their phase equally: two EQ bands of type `highPass`, Q 0.54 and 1.31, together a 24 dB Butterworth. When that is worth it: [crossovers.md](crossovers.md#the-high-pass-turns-the-phase-of-the-sub-only). Calculate with `dsp_curve` first, then align with `sub_top`.
 - With 4 outputs: two active two-way tops **or** tops with a passive crossover plus subs. Cardioid needs another output.
 
 ## 2. Recipes

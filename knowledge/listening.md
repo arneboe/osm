@@ -41,6 +41,19 @@ Add two or three tracks of the club's own DJs, including one from the 80s or 90s
 | Loud for a short time | Same tone, only louder | Harsh or thin → limiter, power compression |
 | Voice with your own microphone | Sounds like you | Good quick test [B13](sources.md#b13) |
 
+**When is a delay an echo?** It depends on the frequency. By McCarthy's own experience (**Opinion**) about 24 wavelengths late sounds like an echo, up to about 6 only changes the tone, in between it sounds like space [K01](sources.md#k01):
+
+| Frequency | Tone up to | Echo from |
+|---|---|---|
+| 100 Hz | 60 ms | 240 ms |
+| 400 Hz | 15 ms | 60 ms |
+| 1 kHz | 6 ms | 24 ms |
+| 4 kHz | 1.5 ms | 6 ms |
+
+So with the same delay, hi-hats already double while the bass only changes its tone. EQ can only help in the range "tone". Peaks are heard much more easily than dips of the same size [K01](sources.md#k01).
+
+**Heard, but not seen?** Go to the place where you hear it and measure there [K01](sources.md#k01).
+
 ## 4. Test signals for the ear
 
 - **Pink noise, muting speakers one by one:** differences between left and right are immediately audible.
@@ -75,6 +88,24 @@ As a starting point when somebody describes a sound (**Practice**, not exact):
 | Pressure missing | 40 to 60 Hz | Position, cardioid, high pass |
 
 **Method for finding a resonance:** a narrow boost of +6 dB, sweep slowly, stop where it gets worst, turn into a cut half as deep, compare with bypass. Quiet, and never with tweeters at the limit.
+
+**Symptoms and first attempts from a designer of club speakers** [K05](sources.md#k05) (**Opinion**, frequencies as a place to search, not as settings):
+
+| Impression | Try |
+|---|---|
+| Thin | +4 to 6 dB around 50 Hz |
+| Kick without body | Boost around 90 Hz |
+| Bass bloated | Cut at 130 to 150 Hz |
+| Voice too thick | Cut at 200 to 240 Hz |
+| Piano rings | Cut at 700 to 900 Hz |
+| Voice aggressive | -3 to -4 dB at 2 kHz |
+| Synths hurt | -4 dB or more at 3 kHz |
+| Too much S | Narrow cut at 4 to 6 kHz |
+
+First check whether polarity, alignment or level explain it. His test pieces: jazz with double bass for 150 Hz, voice with acoustic guitar for 200 to 300 Hz and S sounds, a piano run through all octaves for single loud notes.
+
+### Signs that it sounds "like a PA"
+[K01](sources.md#k01): audible peaks, clipping or a permanently working limiter, highs that sound closer than the rest, mids without the low end that belongs to them ("telephone"). The last one also comes from speakers that overlap in the bass and mids but not in the highs, so check the angle too.
 
 ## 7. With people and during the night
 

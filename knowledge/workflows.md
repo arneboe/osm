@@ -33,7 +33,7 @@ Almost all sources agree on this order [W01](sources.md#w01) [W03](sources.md#w0
 - What annoys people today? That is the test at the end.
 
 ### 1. Verify
-Sources [N06](sources.md#n06) [N26](sources.md#n26) [W09](sources.md#w09). Quiet at first.
+Details in [signal-path.md](signal-path.md). Sources [N06](sources.md#n06) [N26](sources.md#n26) [W09](sources.md#w09). Quiet at first.
 
 - [ ] Rigging and stands safe, vents and horns free
 - [ ] Save the DSP, note the amp settings, take photos of the wiring
@@ -43,6 +43,9 @@ Sources [N06](sources.md#n06) [N26](sources.md#n26) [W09](sources.md#w09). Quiet
 - [ ] Several subs: add one after the other, each must make it louder
 - [ ] Slow sine sweep 30 to 150 Hz, moderate level: rattling doors, lamps, ceiling
 - [ ] Noise floor measured
+
+- [ ] Amps on last, off first
+- [ ] Mixer of the DJ: loud music without red lights, before anything is turned up behind it
 
 ### 2. Look at placement
 With [placement-and-room.md](placement-and-room.md). Moving a sub by 1 m can do more than all filters together. Do it now, not at the end.
@@ -72,6 +75,8 @@ Left and right separately, 5 to 8 positions each. Few broad corrections, then th
 
 ### 10. Store
 Preset, backup, short report: what was found, what was changed and why, what remains and cannot be fixed electronically.
+
+Also store for the next visit: left and right at mirrored places, and one curve per zone. With them, a fault can be found in minutes [K01](sources.md#k01).
 
 ### 11. With people
 A full room absorbs highs far more than bass [R02](sources.md#r02). Listen again when it is full: a little less or more highs, sub level. Don't start measuring all over again.
@@ -121,5 +126,8 @@ In one comparison, tuning by ear came within about 1 dB and 3 ms of the analyzer
 - At the end, corrections of 1 to 1.5 dB and 1 to 2 ms are normal. If you need more, an earlier step was wrong. Go back [W04](sources.md#w04).
 - More than 3 or 4 filters for one speaker: look for the cause in placement, crossover or hardware [B13](sources.md#b13) [W09](sources.md#w09) [N07](sources.md#n07).
 - Never touch the system EQ while somebody mixes or plays [W09](sources.md#w09).
+- **Decide for most people,** not for the mixing desk. If a bad place can't be avoided, move it to where nobody stands: an aisle, a wall [K01](sources.md#k01).
+- **Everything costs something.** All speakers on one spot: maximum level there, large differences elsewhere. Spread out: even, but less level [K01](sources.md#k01). Say which one you chose.
+- An overloaded system is worse than one with a few combs [K01](sources.md#k01).
 - **Do nothing** is an allowed result. If it sounds good and measures plausibly, leave it [O08](sources.md#o08).
 - Plan the positions on a sketch so that every position answers several questions. Walking costs the most time [N26](sources.md#n26) [W09](sources.md#w09).

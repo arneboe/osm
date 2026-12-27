@@ -66,6 +66,12 @@ Never do two jobs with one filter. Later nobody knows why it is there.
 - **Reflections of the floor:** 100 to 300 Hz, different at each position. Leave them alone.
 - Take off all EQ once and listen: is the version with EQ really better? Compare at **equal loudness**, otherwise the louder one wins.
 
+- **One filter first.** The second only when the first one clearly can't do it alone [K01](sources.md#k01).
+- Center and width must fit. Otherwise a rest of the peak remains, with a new dip next to it [K02](sources.md#k02). Therefore calculate with `dsp_curve`.
+- **Highs hidden by too many low mids?** Take away 200 to 400 Hz instead of raising the highs. It sounds clearer, costs no headroom, and spares the tweeter [K01](sources.md#k01).
+- **The same EQ left and right.** Two different curves that measure equally well can sound worse, because the phase differs between the sides and voices no longer stand still in the middle [K03](sources.md#k03). If the sides really differ, first look for the reason. Exception: a wall on one side only.
+- Narrow and deep filters against room problems are fragile: the frequency moves with the temperature, the filter doesn't [K03](sources.md#k03).
+
 ### Parametric or graphic?
 Parametric, always. A graphic EQ has fixed frequencies and widths, and neighboring faders add up: three neighboring third-octave bands at -6 dB give about **-8.5 dB** with narrow filters, -12 dB with wide ones (**Physics**). The fader picture shows a curve that does not exist [B12](sources.md#b12) [B13](sources.md#b13) [G02](sources.md#g02).
 
@@ -95,6 +101,13 @@ It also changes nothing about the power needed: +6 dB is four times the power at
 
 ## 6. Target curves
 
+### What should be equal is the tilt
+McCarthy separates three differences between places [K01](sources.md#k01): **level**, **tilt** (balance of bass to highs) and **ripple** (combs). For the ear, equal tilt matters most. A falling curve is normal further away, because air takes highs and room and speakers add bass. The ear even reads the distance from it. So:
+
+- Don't pull the back row flat. Make the **change from front to back** small and smooth.
+- **EQ can change the tilt, but not the difference between two places** with the same speaker. Only angle, height and additional speakers do that.
+- The highs that are missing far away because of the air: raising them for everybody sounds harsh in front [K03](sources.md#k03).
+
 ### Why isn't it simply flat?
 A flat system plays the music the way it was mixed. That is the technical ideal, and for speech it is right. But:
 - In a room, reverberation adds more bass than highs. A speaker that is flat close by measures as a falling curve further away. **That is normal and not a fault** [G02](sources.md#g02).
@@ -111,6 +124,13 @@ A flat system plays the music the way it was mixed. That is the technical ideal,
 | Yakabuski, later [P05](sources.md#p05) | Only a few dB, the rest from the mixing desk |
 | Lawrence [E01](sources.md#e01) | Mostly a question of convenience: the bass has to come from somewhere, desk or system |
 | Presets of many line arrays [P05](sources.md#p05) | Even from 200 Hz up, clearly rising below |
+
+| Mogale, measured in several dance clubs that people liked [K05](sources.md#k05) | Below 100 Hz about +10 dB, falling to 200 Hz, dip at 2 to 4 kHz, rising from 8 kHz |
+| Mogale, dip for loud systems [K05](sources.md#k05) | At 2.6 kHz, Q 4: -4 dB for 100 to 110 dB, -5 up to 120, -6 up to 130. Below 100 dB not needed |
+
+**About the dip at 2 to 4 kHz:** it is often explained with the ear, which gets more sensitive there when it is loud. The standard curves (ISO 226) don't show that: between 80 and 90 dB, the sensitivity at 2.5 to 3 kHz changes by only 0.3 dB relative to 1 kHz (**Physics**). More likely reasons are distortion of horns, ears that tire, and recordings that are already loud there. The dip can still be right, but **decide by ear at show level**, 1 to 2 dB at first.
+
+**About more bass when it is loud:** by the same standard the ear needs **less** boost at high level. From 80 to 90 dB, 31.5 Hz gains about 4.7 dB against 1 kHz, 50 Hz about 4 dB. So the club boost is taste, body feeling and masking by the crowd, not a correction of hearing. Turning down in the early evening makes the bass thinner, though: that is where a bit more shelf is justified.
 
 **What this means for a club (Inference):** the engineers who want a flat system have a mixing desk to add the bass. In a club nobody mixes; finished tracks are played. So the additional bass has to be in the system. But dance music already contains a lot of bass, so less is needed than with a band.
 

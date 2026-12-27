@@ -36,8 +36,23 @@ This table is the reason for most rules in this folder:
 | 15 dB | +1.4 dB | -1.7 dB |
 | 20 dB | +0.8 dB | -0.9 dB |
 
+**How uneven does it get?** Distance from the highest peak to the deepest dip, when time and frequency run through all phases: 3 dB of level difference: 15 dB. 6 dB: 10 dB. 10 dB: 6 dB. 15 dB: 3 dB.
+
 - Phase matters **within about 10 dB** of level difference. Outside, the louder one decides.
 - So there are two ways to protect two sources from each other: bring them in phase, or make one clearly louder. The second is called isolation, and it is what angling speakers apart or using steep crossovers does [B07](sources.md#b07) [R05](sources.md#r05).
+
+### The five zones
+McCarthy sorts every pair of speakers by these two numbers. It is a quick way to say what can be done at a place [K01](sources.md#k01):
+
+| Zone | Level difference | Phase | What happens | What to do |
+|---|---|---|---|---|
+| **Coupling** | small | within 120° | Only addition | Wanted: subs, sub to top |
+| **Cancellation** | small | 120 to 180°, steady | Only loss | Polarity, delay, other position |
+| **Combing** | below 4 dB | runs through all angles | Deep dips, different at every step | Avoid: angle, level, distance |
+| **Combining** | 4 to 10 dB | runs through all angles | Ripple up to about ±6 dB | Acceptable at the edge |
+| **Isolation** | above 10 dB | does not matter | Ripple below ±3 dB | Wanted between tops |
+
+**The rule behind it:** if two sources are equally loud, they must arrive together. The more they differ in time, the more they must differ in level. Bass always ends up in one of the first two zones, because the waves are long. Highs only work with isolation.
 
 **Signals that are not the same** (two different instruments, left and right of a wide stereo mix) add up to +3 dB, without combing.
 
@@ -100,6 +115,7 @@ A wall behind a sub at distance d makes a path difference of 2·d, so the first 
 ## 5. Distance and level
 
 - A point source loses **6 dB per doubling of distance** outdoors. Indoors it is less, because reverberation fills in.
+- **Two equal speakers do not always give +6 dB.** Between +3 dB (highs, arriving with random phase) and +6 dB (in phase, on the axis). Plan with 3, take the rest as a gift [K03](sources.md#k03).
 - **Twice as loud** for the ear is about +10 dB, not +6 dB [N07](sources.md#n07).
 - +3 dB needs twice the amplifier power, +6 dB four times, +10 dB ten times.
 - Audience area front to back: if the last row is 4 times as far as the first one, the difference is 12 dB. This is why speakers are mounted high: it makes the distances more equal.
@@ -113,6 +129,15 @@ A wall behind a sub at distance d makes a path difference of 2·d, so the first 
 | Simple alternative without reverberation time | f ≈ 3 · 343 / smallest dimension [O02](sources.md#o02) |
 
 Example, room of 300 m³ with T = 0.8 s and a ceiling of 3.5 m: Schroeder 103 Hz, alternative 294 Hz. The two formulas answer slightly different questions. In practice: **below about 100 Hz never trust a single position, from 100 to 300 Hz be careful** (Inference).
+
+**How much does a wall add in the bass?** Books give two different answers for a speaker at a wall, and both are right:
+
+| View | One surface | Two (edge) | Three (corner) | When |
+|---|---|---|---|---|
+| Pressure at a place in the open | +6 dB | +12 dB | +18 dB | Speaker much closer than ¼ wavelength to the surfaces, no other reflections |
+| Same power into a smaller space [K03](sources.md#k03) | +3 dB | +6 dB | +9 dB | Usual shortcut, closer to what remains in a room |
+
+Neither applies to mids and highs. There, a wall is a mirror: a second speaker at twice the distance to the wall.
 
 ## 7. Length of the time window
 

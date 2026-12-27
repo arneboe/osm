@@ -1,6 +1,6 @@
 # Knowledge base: measuring and tuning a PA
 
-What experienced system engineers, manufacturers and measurement people recommend, collected from about 100 articles, manuals, podcasts, videos and forum threads, and checked against the physics. Written for two readers: a person standing in the club, and an AI assistant that measures and sets the DSP.
+What experienced system engineers, manufacturers and measurement people recommend, collected from about 100 articles, manuals, podcasts, videos and forum threads and nine books and papers, and checked against the physics. Written for two readers: a person standing in the club, and an AI assistant that measures and sets the DSP.
 
 It is about **methods**: what to do, why it works, what it costs, and when to choose something else. The rules of this project (limits, popups, noise) are in [CLAUDE.md](../CLAUDE.md) and the [plan](../claude-handover/PLAN.md). Where this folder and the plan disagree, the plan wins.
 
@@ -17,6 +17,7 @@ It is about **methods**: what to do, why it works, what it costs, and when to ch
 | Fills, delay speakers, several zones, speakers in four corners | [zones-and-delays.md](zones-and-delays.md) |
 | What to EQ, what not, which target curve | [eq-and-targets.md](eq-and-targets.md) |
 | Crossover frequency, slope, filter type | [crossovers.md](crossovers.md) |
+| Is everything wired and set right? Hum, polarity, gain, cables, a damaged speaker | [signal-path.md](signal-path.md) |
 | Limiters, and how loud a club may be | [limiters-and-level.md](limiters-and-level.md) |
 | Music, test signals and listening | [listening.md](listening.md) |
 | The sources contradict each other, who is right? | [conflicts-and-myths.md](conflicts-and-myths.md) |

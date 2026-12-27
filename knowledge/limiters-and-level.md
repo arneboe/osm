@@ -13,6 +13,12 @@
 | **Peaks** | Transients beyond the maximum, tears diaphragms of tweeters | Fast limiter (peak) |
 | **Clipping of the amp** | Average power rises, additional highs reach the tweeter | Limiter below the clipping point |
 
+**A limiter in the DSP does not see the speaker.** It only knows the voltage before the amp, and everything after it is an assumption [K01](sources.md#k01) [K02](sources.md#k02):
+
+- Amp turned up by 9 dB: eight times the power at the speaker, with the same threshold.
+- Bridged amp: twice the voltage, so +6 dB gain, and each half of the amp sees half the impedance. **Recalculate the threshold.**
+- Limiter behind the crossover, one per way. Before the crossover it can't know which way is in danger.
+
 "The amp is weaker than the speaker, so nothing can happen" is wrong: a clipping 300 W amp can deliver up to about 600 W on average.
 
 ## 2. The calculation
@@ -72,6 +78,21 @@ Starting values (**Inference** from the sources above):
 - Unknown speaker: be conservative, for example half the printed power (**Inference**), until there is a datasheet.
 - Settings of the manufacturer always come before a formula.
 
+**Two limiters or one** [K08](sources.md#k08): mechanical protection follows the peak voltage, thermal protection the average voltage. With peak power four times the continuous power, the peak limiter sits 6 dB above the other one. With a single limiter, threshold at the continuous power, and the attack decides how much peak gets through.
+
+**Too tight is also dangerous** [K01](sources.md#k01) [K02](sources.md#k02). A limiter set too low takes away the peaks, it sounds quieter, somebody turns up. Now the average is higher than before, and heat is what burns coils. Signs of a healthy setting:
+
+| Peak above average at the amp at full level | Meaning |
+|---|---|
+| Less than 6 dB | Peak limiter too tight, or the amp clips |
+| **6 to 12 dB** | Good |
+| More than 12 dB and the amp gets hot | Average limiter too loose |
+
+- A limiter that lights up now and then with the kick is fine. **On permanently: more speakers or less level.**
+- Many meters show the distance to the threshold, not to the limit of the speaker. Threshold too high looks like a lot of headroom [K08](sources.md#k08).
+
+**Which amp power?** The sources disagree. The Yamaha handbook recommends about the "program" value of the speaker, twice its continuous power, because a clipping amp delivers twice its power [K03](sources.md#k03). The alternative is a larger amp and a tested limiter: more headroom, no clipping. With a DSP this is better (**Inference**), **as long as nobody changes the amp or bypasses the limiter**.
+
 ## 5. Testing, without speakers
 
 1. **Unplug the speakers** from the amp [L05](sources.md#l05).
@@ -90,6 +111,12 @@ Danger: over 100 V can be present at large amps. Only Arne does this, with the a
 - **A sine heats much more than music** at the same peak. Never let sine tones run loud for more than a few seconds.
 - At high level, the voice coils get hot and lose 1 to 3 dB or more (power compression), subs first. The tone at 2 a.m. is not the one at the sound check [O02](sources.md#o02).
 - A limiter that works all night means: too few speakers or wrong EQ. Look for the band that causes it.
+
+**How loud can this box get?** Level at 1 m = sensitivity (1 W, 1 m) + 10 · log10(power). Then -6 dB per doubling of distance, somewhat less indoors. Example (**Physics**): 97 dB and 300 W: 122 dB at 1 m, 110 dB at 4 m.
+
+- The number on the datasheet is a short peak over all frequencies. One single frequency may be up to 20 dB lower: a "130 dB" box may only do 110 dB as a sine at the worst place [K01](sources.md#k01).
+- Both ways of a crossover must reach the limit at about the same level. An EQ can straighten the curve, but adds no power there [K02](sources.md#k02).
+- **Measure the start of compression:** raise the noise in steps of 3 dB and look at the transfer function. It must stay the same. Where it falls, a limiter works or the coil gets hot [K01](sources.md#k01). The curve shows in which range. Tell Arne before, short, and with ear protection.
 
 ## 7. How loud may it be? (Germany)
 

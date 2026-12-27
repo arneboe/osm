@@ -2,7 +2,7 @@
 
 As of December 2026. The texts in this folder are written in our own words; nothing here was copied. Read the originals for pictures and details.
 
-**Independence:** many sources know each other and quote each other (McCarthy, van Veen, Lively, Lawrence). Several of them agreeing is therefore not proof. Manufacturers and planners also sell something. Forum posts are experience, not measurement.
+**Independence:** many sources know each other and quote each other (McCarthy, van Veen, Lively, Lawrence). Several of them agreeing is therefore not proof. The B entries, K01 and K02 are all the same person, McCarthy. Manufacturers and planners also sell something. Forum posts are experience, not measurement.
 
 **Podcasts** were transcribed automatically or read from subtitles. Numbers in them can be misheard.
 
@@ -174,6 +174,22 @@ As of December 2026. The texts in this folder are written in our own words; noth
 | <a id="o08"></a>O08 | [Trust ears, not the analyzer, Mauricio Ramirez (podcast)](https://sounddesignlive.com/mauricio-ramirez-trust-ears-not-audio-analyzer/) | Transcribed. Smoothing, combs |
 | <a id="o09"></a>O09 | [SATlive and one microphone, Thomas Neumann (podcast)](https://sounddesignlive.com/satlive-thomas-neumann-sound-system-tuning-single-measurement-microphone/) | Transcribed. Time first, delay suggestion |
 | <a id="o10"></a>O10 | [Dave Rat's end-fire arc](https://www.sounddesignlive.com/dave-rats-end-fire-adjustable-arc-subwoofer-array/) | End-fire with an arc, and McCarthy's objection |
+
+## Books and papers
+
+Read completely, page by page, in December 2026. They are protected by copyright and are **not** in this repository. Page numbers are left out, because editions differ.
+
+| ID | Source | What it is good for |
+|---|---|---|
+| <a id="k01"></a>K01 | Bob McCarthy: *Sound Systems: Design and Optimization*, first edition, Focal Press 2007 | The most complete one on zones, seams, mic positions and order of work. Written for theaters and large halls |
+| <a id="k02"></a>K02 | Bob McCarthy: *Meyer Sound Design Reference for Sound Reinforcement*, 1997/98 | Older and more practical: polarity, amp gain, level and crossover, examples of failed tunings |
+| <a id="k03"></a>K03 | Gary Davis, Ralph Jones: *Sound Reinforcement Handbook*, second edition, Yamaha 1989 | Electrics, gain structure, cables, hum, damaged speakers. The measuring technique is outdated |
+| <a id="k04"></a>K04 | Rog Mogale: *A Practical Guide to Bass Arrays*, Void Acoustics 2008 | Simulated sub arrangements. Free field without walls: in a small club only a direction, no numbers |
+| <a id="k05"></a>K05 | Rog Mogale: *Setup Tips For Sound Systems Using Void Enclosures* | EQ for loud dance clubs, from experience. Opinions, some of them with a wrong reason (see [conflicts](conflicts-and-myths.md#mistakes-in-the-books)) |
+| <a id="k06"></a>K06 | Paul Williams: *High-Pass Filtering in Two-Way Systems*, Linea Research 2004 | Why a high pass only on the sub disturbs the crossover |
+| <a id="k07"></a>K07 | Joe D'Appolito: *Measuring Loudspeaker Low-Frequency Response* | Near field of cone and port, mic inside the box |
+| <a id="k08"></a>K08 | *Berechnung von Limitern*, magazine Professional System 1/2005 (German) | Two limiters: heat and excursion |
+| <a id="k09"></a>K09 | EQ cheat sheet for instruments, no author given | For mixing a band. Hardly useful for a system |
 
 ## Found by our own search
 

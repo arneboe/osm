@@ -15,6 +15,7 @@ In the range where both are about equally loud, both should arrive with the same
 So: do it properly once, then leave it alone.
 
 ### Terms
+- **Polarity is a result, not a rule.** The same sub can need normal polarity with one top and inverted with another. Tops of two models may match in the highs and still differ around 100 Hz. Changing the top means aligning again [K02](sources.md#k02).
 - **Range that matters:** where the levels of sub and top are within 10 dB. With a 24 dB crossover at 100 Hz that is 75 to 133 Hz, not quite an octave (**Physics**).
 - **Relative** alignment: compensates for boxes, filters and latency. Always the same for one combination.
 - **Absolute** alignment: compensates for the distances in this room.
@@ -131,6 +132,12 @@ How badly this can go: in one experiment, the search for the maximum gave 13 ms 
 
 ---
 
+### Quick check by ear, without sine tones
+
+From [K02](sources.md#k02), when only the polarity is in question: raise a narrow EQ band at the crossover on **both** (about 90 to 120 Hz, +6 dB, quiet), play music with a kick, flip the polarity of the sub back and forth. Keep the louder one, take the filter off. It says nothing about the delay.
+
+---
+
 ### Methods that don't work on their own
 
 | Method | Why not |
@@ -170,9 +177,13 @@ Sub on the floor and top above: the difference in distance changes from front to
 - Limit: the difference to the reference place should stay within 120° in the area. At 100 Hz these are 3.3 ms, or 1.1 m of change in the path difference.
 - In the back, everybody hears the same. Moving the place forward helps more people, but the back loses: at 90° error, 3 dB.
 
+**Example for a sub on the floor and a hanging top** (**Physics**, 100 Hz): time difference 0 ms: +6 dB. 5 ms: cancellation. 10 ms: +6 dB again, but one cycle off. In a large hall, all three exist at the same moment at different seats. So decide **for whom** it should be right before you measure [K02](sources.md#k02).
+
 **What reduces the problem:** sub and top at the same place, a lower crossover frequency, tops not higher than necessary.
 
 **In a club** with 6 to 10 m of depth and tops at 2 m, the difference changes by less than 1 m from 3 m on. One setting is enough for the whole floor (**Inference**, check it with the front and the back position).
+
+**A wide overlap** (both playing 60 to 120 Hz) gives headroom, but only if sub and top are close to each other. The further apart, the shorter the overlap has to be [K01](sources.md#k01).
 
 ## 6. Who gets the delay?
 
@@ -184,6 +195,7 @@ Sub on the floor and top above: the difference in distance changes from front to
 
 | What you see | Cause | What to do |
 |---|---|---|
+| Slope of the sub differs mainly **below** the crossover | High pass on the sub only | Usually acceptable. Otherwise the same high pass on the top ([crossovers.md](crossovers.md#the-high-pass-turns-the-phase-of-the-sub-only)) |
 | Slopes never match | Different filter orders or very different boxes | Change filter type or slope ([crossovers.md](crossovers.md)), all-pass |
 | Good at one place, bad at the next | Reflection, or subs left and right | More places, method 2 |
 | Sum quieter than expected although the phases match | One is much louder, or you measured both together with another speaker on | Check levels and mutes |

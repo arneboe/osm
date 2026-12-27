@@ -70,15 +70,49 @@ The sound going backwards returns from the wall and cancels where the detour is 
 3. Choose the position with the **smallest spread** between places, not the highest level.
 4. Or swap the roles: sub in the place of a listener, walk along the possible positions with the mic. By reciprocity, the response is the same.
 
+### Placing the sub at the wall for headroom
+[K03](sources.md#k03): put the sub at the wall or into a corner, then **lower it with EQ** where it is too loud. Same level for the audience, less power, less excursion, more reserve. The opposite, a sub free in the room with a boost, costs power and does not fill dips. Limit: the corner drives all modes.
+
 ### Theory and practice of the level
 A wall gives up to +6 dB, a corner up to +18 dB over free field in theory. Real walls absorb and vibrate; expect about +3 dB per surface [R02](sources.md#r02).
+
+### Reflections as extra speakers
+A wall is a mirror: a second speaker twice as far away as the wall. With this, all rules for two speakers apply to walls too [K01](sources.md#k01) [K02](sources.md#k02):
+
+- Best if the wall is at least 6 dB off the axis. Sound that only grazes a side wall is less harmful than a hard back wall hit directly.
+- Absorber on the **back wall** first, then where the first reflection hits. A curtain or 2 to 3 cm of foam works for highs only.
+- An absorber some distance **off** the wall works lower: best at ¼ wavelength. 10 cm of air help from about 860 Hz, 25 cm from 340 Hz (**Physics**).
+- In small rooms, position and symmetry are most of the result. Thin foam on all walls takes the highs and leaves the boom [K01](sources.md#k01).
 
 ## 4. Tops
 
 - **High and tilted down.** The distances get more equal and the first row does not shield the last one [R02](sources.md#r02).
+- **Which angle does the room need?** Divide the length of the area by its width **at half the length** (FAR, **Physics**: 1 / sin(angle / 2)) [K01](sources.md#k01):
+
+| Length : width | Horizontal angle for one speaker |
+|---|---|
+| 1.2 : 1 | 120° |
+| 1.4 : 1 | 90° |
+| 2 : 1 | 60° |
+| 2.9 : 1 | 40° |
+
+- **Farthest against nearest listener:** up to a ratio of 2 (6 dB), one tilted speaker can make it even. Above that, the front needs its own fill [K01](sources.md#k01).
 - Aim at the **middle of the area it covers**: half the depth, half of its own side [B01](sources.md#b01).
+- Or at the **last row**? Books for large halls recommend it, because then the distance loss at the back is compensated by the off-axis loss in front [K01](sources.md#k01) [K02](sources.md#k02) [K03](sources.md#k03). **Physics** for our size: floor from 1.5 to 10 m, 60° vertical angle, highs, level compared with the last row:
+
+| Speaker above the ears | Aimed at | First row | Middle |
+|---|---|---|---|
+| 0.7 m | last row | +13 dB | +5 dB |
+| 0.7 m | middle | +14 dB | +5 dB |
+| 1.2 m | last row | +8 dB | +5 dB |
+| 1.2 m | middle | +10 dB | +5 dB |
+| 2.0 m | last row | **0 dB** | +4 dB |
+| 2.0 m | middle | +5 dB | +5 dB |
+
+**Height decides, not the exact aim.** With 0.7 m above the ears, aiming changes almost nothing. As high as possible, then aimed at the last third. If the back wall is hard, a little lower, about two thirds of the depth [K03](sources.md#k03).
 - The horn may not hit side walls and ceiling. In long narrow rooms this often means turning them inward.
 - Covered width at a distance: 2 · d · tan(angle/2). For a **straight row** the usable width is smaller than the sketch with the angle suggests, because the edges are further away [B13](sources.md#b13). A 90° horn covers a width of about 1.4 times the distance on a straight line, a 60° horn about 1.0 times.
+- **Highs reach far, bass goes everywhere:** a box that is narrow in the highs and wide below sounds nasal at a distance [K03](sources.md#k03). That is the box, not a reason for EQ.
 - **Check:** the edge of the area at most 6 dB below the axis in the highs [W02](sources.md#w02).
 - Two speakers next to each other: angle them so that they meet at -6 dB, or put them clearly apart. **Slightly apart and parallel is the worst case** [B01](sources.md#b01).
 - Same model everywhere if possible. Different models have different phase and never add up over the whole range [B01](sources.md#b01).

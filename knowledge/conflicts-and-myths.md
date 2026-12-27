@@ -22,7 +22,15 @@
 | **Target curve** | Flat [P04](sources.md#p04) | Tilted, up to +12 dB [E01](sources.md#e01) | Club: tilted, because nobody mixes. Start at +6 dB |
 | **One target curve for all?** | Yes, for consistency | No, one per model [N24](sources.md#n24) | Ears decide, keep own reference curves |
 | **More bass** | Raise the sub gain | Low shelf over everything [G05](sources.md#g05) [V06](sources.md#v06) | Shelf, because it leaves crossover and alignment alone |
-| **Haas: extra delay for delay speakers** | +10 to 15 ms [G04](sources.md#g04) [R02](sources.md#r02) | Level first, otherwise people only turn it up [B01](sources.md#b01) | Club: 0 to 5 ms |
+| **Haas: extra delay for delay speakers** | +10 to 15 ms [G04](sources.md#g04) [R02](sources.md#r02) [K03](sources.md#k03) | None at all, 10 ms make a comb down to 50 Hz [K01](sources.md#k01) [K02](sources.md#k02). Level first [B01](sources.md#b01) | Club: 0 to 5 ms |
+| **Aim of a top** | Middle of its area [B01](sources.md#b01) | Last row [K01](sources.md#k01) [K02](sources.md#k02) [K03](sources.md#k03) | Height matters far more than the aim. As high as possible, then the last third. [Table](placement-and-room.md#4-tops) |
+| **Two tops left and right** | Both towards the middle of the back wall, so that the level holds in the middle [K03](sources.md#k03) | Outwards, little overlap [K01](sources.md#k01) [K02](sources.md#k02) | Overlap gives level in the middle and combs beside it. Club: only as much overlap as the middle needs |
+| **Amp power** | About twice the continuous power of the speaker [K03](sources.md#k03) | Larger is fine, if the limiter is right | With a DSP: larger amp plus limiter. Without a limiter: [K03](sources.md#k03) |
+| **Too much low-mid** | Turn down the woofer amp | EQ, the level stays [K01](sources.md#k01) [K02](sources.md#k02) | EQ. The level would move the crossover |
+| **Wall gain in the bass** | +3 dB per surface [K03](sources.md#k03) | +6 dB per surface | Both, for different situations: [table](basics.md#6-rooms) |
+| **Level of each way at the crossover** | -3 dB each [K03](sources.md#k03) | -6 dB each | -6 dB if both arrive in phase, -3 dB if they are 90° apart. [Table](crossovers.md#5-which-type) |
+| **Resolution of the ear** | ⅓ octave [K03](sources.md#k03) | about ⅙ octave [K01](sources.md#k01) | Decide tone with ⅓ to ⅙, look with 1/24 |
+| **High pass of the sub** | 18 dB/oct is best [K03](sources.md#k03) | 24 dB/oct [G05](sources.md#g05) | 24 for vented boxes. The difference in phase is part of the alignment anyway |
 | **High pass on fills** | 150 to 400 Hz [W07](sources.md#w07) | Not needed, main system dominates [B13](sources.md#b13) | Measure below 300 Hz with the fill muted |
 | **Linkwitz-Riley 24** | Always | Not blindly [N14](sources.md#n14) | As an **acoustic** target yes |
 | **Slope in the bass** | 48 dB/oct makes alignment easy | Rings audibly [G08](sources.md#g08) | 24 |
@@ -55,7 +63,27 @@
 | "Twice the power is twice as loud" | +3 dB. Twice as loud needs ten times the power |
 | "A graphic EQ shows what it does" | Neighboring bands add up |
 | "A calibrated mic makes a good measurement" | The position changes far more than the calibration [W09](sources.md#w09) |
+| "Both amps are at 0 dB, so they are equal" | The knob shows less than maximum, not the gain. Two models can differ by 6 dB and more [K02](sources.md#k02) |
+| "The amp is turned down, so it can't overload the speaker" | It reaches full power as before, with more input |
+| "Equal curve left and right, so it sounds equal" | Not if different EQs were needed for it. The phase differs [K03](sources.md#k03) |
+| "When it is loud, the ear needs more bass" | The opposite, by ISO 226. More bass in a club is taste |
+| "A polarity tester shows if the speakers are right" | Reliable for cables only [K01](sources.md#k01) [K02](sources.md#k02) |
 | "Damping the room makes it better" | Thin material only takes the highs. The bass remains, and the balance gets worse [N20](sources.md#n20) |
+
+## Mistakes in the books
+
+So that nobody copies them later. All recalculated.
+
+| Source | Says | Correct |
+|---|---|---|
+| [K01](sources.md#k01) | From 80 to 100 dB, 30 Hz changes only about 3 dB against 1 kHz for the ear | By ISO 226 already 4.7 dB from 80 to 90, together probably around 9 |
+| [K05](sources.md#k05) | Loud systems need a dip at 2.6 kHz because of the ear | ISO 226 shows 0.3 dB. The dip may have other good reasons ([EQ](eq-and-targets.md#what-the-sources-aim-for)) |
+| [K02](sources.md#k02) | Fills with 60° angle: spacing = distance to the first row | 1.15 times the distance |
+| [K03](sources.md#k03) | Standing waves begin where a whole wavelength fits between the walls | Half a wavelength is enough: f = 343 / (2·L) |
+| [K03](sources.md#k03) | The position of the speaker has no influence on room modes | None on their frequency, a lot on how strongly they are driven |
+| [K03](sources.md#k03) | Average (RMS) is 1.414 times the peak | The other way round, for a sine |
+| [K03](sources.md#k03) | Twisted speaker cable has more inductance | Less |
+| [K03](sources.md#k03) | Adapters that remove the protective earth against hum | Never. Dangerous |
 
 ## How to judge a new claim
 

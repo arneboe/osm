@@ -37,6 +37,12 @@
 
 Measured from center to center. Up to the first value it adds up in all directions. Up to the second one, it gets quieter to the side but without strong side lobes. For a club choose the first.
 
+**Side by side or on top of each other?** [K04](sources.md#k04) (simulated, double 18" boxes, free field)
+
+- **A vertical stack** stays equally loud to all sides, also at 100 Hz. Good for a wide, shallow floor.
+- **A row** gets narrower as soon as it is longer than about half a wavelength. Four boxes, 2.4 m wide: to the side 5 dB quieter at 50 Hz, 12 dB at 100 Hz. Six boxes, 3.7 m: 8 and 17 dB. Good for keeping the bass away from the bar at the side.
+- **The tone changes with the angle:** at the side, the upper bass is missing first. With more than 4 or 5 boxes in a straight row, the top of the sub range gets too narrow [K01](sources.md#k01).
+
 ## 2. Left and right
 
 **What happens:** loud in the middle (power alley), next to it a band where both arrive half a wavelength apart and cancel. The band is at a different place for each frequency.
@@ -70,6 +76,9 @@ First cancellation, angle from the middle line (**Physics**):
 - Distances as in the table in section 1, otherwise side lobes.
 - **Too narrow?** Bend the row into an arc, physically or with delays that increase towards the outside [B06](sources.md#b06) [B12](sources.md#b12).
 
+- **A physical arc beats a delay.** Delays towards the outside deliberately misalign neighboring boxes. This widens the top of the range more than the bottom. Outer boxes quieter only shortens the line [K01](sources.md#k01).
+- **Too much delay makes a hole in the middle.** In simulated rows of 6 to 8 boxes it began at about 4 ms for the outermost [K04](sources.md#k04). Increase in small steps and measure the middle.
+
 **Pros:** the most even bass from left to right [M03](sources.md#m03). **Cons:** many boxes and outputs. In a small club, walls make the calculated pattern meaningless.
 
 ## 4. Cardioid (gradient)
@@ -85,6 +94,19 @@ First cancellation, angle from the middle line (**Physics**):
 6. Then measure in front, align to the tops **again**. A cardioid array has a different arrival time than a single sub, by several ms [M04](sources.md#m04).
 
 Three boxes in one stack: the middle one or the lowest one faces backwards. Same procedure, the delay follows the detour around the box, for example 0.75 m: 2.2 ms [R02](sources.md#r02).
+
+**Two forward, one backward in the middle** (sometimes called delta): the usual way with three boxes, because only a third of the power faces backwards. **Physics**, point sources, rear center 0.76 m behind the front ones, inverted, 2.5 ms:
+
+| Frequency | In front, compared with 3 forward | Behind, compared with front |
+|---|---|---|
+| 30 Hz | -5.6 dB | -4 dB |
+| 40 Hz | -4.1 dB | -5 dB |
+| 50 Hz | -2.9 dB | -7 dB |
+| 63 Hz | -1.6 dB | -8 dB |
+| 80 Hz | -0.6 dB | -9 dB |
+| 100 Hz | 0 dB | -9 dB |
+
+A simulation with real boxes gives better values: only about 0.5 to 2 dB loss between 50 and 100 Hz [K04](sources.md#k04). In reality the front boxes themselves are quieter behind, so the single rear one cancels more. Three things follow: the rear center must really be further back, not flush with the others. The delays in books (2.2 to 3.5 ms) are valid for one box depth only. And the level of the rear one belongs to the mic behind the array.
 
 ### What to expect
 **Physics**, d = 1.0 m, compared with **one** sub:

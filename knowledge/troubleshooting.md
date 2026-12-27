@@ -22,7 +22,11 @@ A good question at each step: **which single test excludes half of the causes?**
 | **DJ complains about late sound** | Monitor too quiet | Monitor louder | [DJ monitor](zones-and-delays.md#7-dj-monitor) |
 | **Feedback at the turntable** | Sub vibrates the table | Needle on a stopped record | Decouple, move, high pass |
 | **Pumping** | Release too short, limiter constantly active | Watch the display | Level, [times](limiters-and-level.md#3-times) |
-| **Humming** | Ground loop, unbalanced cable | Unplug inputs one by one | DI box, balanced cable. **Never remove the protective earth** |
+| **Humming** | Ground loop, unbalanced cable | Unplug inputs one by one | DI box, balanced cable. **Never remove the protective earth.** [More](signal-path.md#7-hum-and-interference) |
+| **Buzz only in the tweeters** | Their amp or its cable | Unplug the input of this amp | Cable, amp |
+| **Distorted at any volume of the PA** | DJ mixer or source clips | Look at the channel lights, turn the channel down | [Gain structure](signal-path.md#5-gain-structure) |
+| **Hiss without music** | Too much gain behind the source | Turn down the amps, not the mixer | [Gain structure](signal-path.md#5-gain-structure) |
+| **Nasal far away, fine in front** | Horn reaches further than the woofer in the mids | Compare front and back at equal level | Speaker at the back, other box. Not EQ |
 | **Good at first, bad later in the evening** | Louder; hot coils; ears; people | Compare the level with the beginning | Level |
 
 ## Something measures wrong
@@ -40,11 +44,26 @@ A good question at each step: **which single test excludes half of the causes?**
 | **Same dip everywhere** | Crossover woofer/tweeter, polarity | Close by and on axis |
 | **EQ has too little effect** | Wrong output; another speaker is louder there; noise | Mute all others |
 | **EQ has no effect** | Bypass, wrong preset, wrong channel | `dsp_state` |
+| **Exactly 6 dB missing, phase the same** | One wire of a balanced cable is open | Other cable |
+| **EQ on one of two speakers does only half** | Normal, the other one still plays | Mute the other one |
+| **Average is flat, but it sounds wrong** | Peaks and dips cancel in the average | Single curves on top of each other |
 | **+3 dB gives less than +3 dB** | Limiter, power compression | Quieter |
 | **Phase of the sub is chaos** | Reflections, too quiet, too far | On the floor, closer, average |
 | **Sum lower than each alone** | Polarity, delay | Phase difference at the crossover |
 | **Calculated sum ≠ measured sum** | Analyzer delay changed in between; something else was on | Repeat all three without touching the delay |
 | **Bass suddenly +6 dB** | Mic on the floor or at the wall | Expected |
+
+## A microphone feeds back
+
+For the DJ's or a singer's mic [K03](sources.md#k03):
+
+1. Mic close to the mouth, away from the speakers and behind them. **Half the distance to the mouth gives 6 dB more**, more than any EQ.
+2. Mute mics nobody uses. Each doubling of open mics costs 3 dB.
+3. High pass at 80 to 100 Hz on the mic channel, never on the whole system.
+4. Only then EQ, **on the mic channel**: raise slowly until it rings, cut this frequency by 3 dB, repeat. Stop when several ring at once. Usually 3 to 10 dB can be gained.
+5. Then turn down by 6 to 10 dB. Just below feedback it already sounds hollow and ringing.
+
+The frequency moves with the temperature, so very narrow filters don't hold all evening. Quietly at first: feedback is a sine, the most dangerous signal for tweeters.
 
 ## Calculating with a dip
 

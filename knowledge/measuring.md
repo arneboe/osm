@@ -68,6 +68,8 @@ First ask: **which question should this measurement answer?** [W09](sources.md#w
 | Coverage | On axis, at the edge, front and back |
 | Sub alone, level and tuning of the box | Near field, about 1 cm in front of cone and port |
 
+**Places to avoid** [K02](sources.md#k02): exactly in the middle between two speakers, directly at walls and pillars, aisles, places where nobody stands. **The mic does not have to point exactly at the speaker:** up to 30° hardly changes anything [K01](sources.md#k01).
+
 ### Ground plane (mic on the floor)
 - **Idea:** on the floor there is no path difference between direct sound and floor reflection. The first dip is gone.
 - **Pros:** clean phase in the crossover range of the sub, repeatable, no stand.
@@ -85,6 +87,16 @@ First ask: **which question should this measurement answer?** [W09](sources.md#w
 - **Idea:** the mic above the heads, about 2.7 m high, so that the floor reflection arrives 12 ms later and can be cut off [O02](sources.md#o02).
 - **Pros:** direct sound down to about 100 Hz in a room.
 - **Cons:** only if the ceiling is far enough away. Right for the speaker, wrong for the crossover at ear height.
+
+### Sub and port from close by
+[K07](sources.md#k07), when you want to see the box without the room:
+
+- Mic in front of the middle of the cone, closer than **0.11 times the effective radius** of the cone: error below 1 dB. For an 18" (39 cm effective diameter) that is about 2 cm. "Effective" is the cone with half of the surround.
+- Valid up to about `10950 / D` Hz, D in cm: 18" to 280 Hz, 15" (33 cm) to 330 Hz, 12" (26 cm) to 420 Hz, 8" (16 cm) to 680 Hz.
+- **The deep dip in the cone's curve is the tuning frequency of the box**, because there only the port plays. A port very close to the cone shifts it by some Hz.
+- Cone and port together: measure both, add them **with phase**, and lower the port by 20 · log10(port diameter / cone diameter).
+- It is a curve for a box on an infinite wall. In the room the level differs, the shape in the deep bass is right.
+- Alternative: mic **inside** the box. The curve outside is the one inside plus 12 dB per octave, for low frequencies only (box smaller than ⅛ wavelength). It is about 20 dB louder in there, so check the input.
 
 ### Near field as a reference
 Measure the speaker once from close by and compare the far measurements with it. What only appears far away comes from the room or from another speaker [N25](sources.md#n25).
@@ -117,11 +129,17 @@ In a small club, 3 m from the walls may leave almost nothing. Then keep at least
 3. Average, and look at the **spread** next to the average. It decides about EQ ([eq-and-targets.md](eq-and-targets.md)).
 4. A plain average in dB gives deep dips too much weight. An energy average is more robust. Weighting by coherence is better still [M01](sources.md#m01). The tool `positions` uses energy.
 
+5. **An average in dB can hide everything** (**Physics**): three places at +5.5 dB and one at -19 dB average to -0.6 dB, so "nothing to do". The energy average says +4.3 dB, and people at three of four places hear a peak. **Always look at the single curves as well,** laid over each other, and follow their upper edge [K01](sources.md#k01).
+6. If the places differ strongly, don't average at all. Find out why: angle, level, a fault. Average only what is similar [K02](sources.md#k02) [K03](sources.md#k03).
+7. Never connect several mics together electrically, and don't move the mic while the transfer function is running. Both add up phases and make combs that nobody hears [K01](sources.md#k01) [K03](sources.md#k03).
+
 ## 7. Resolution and smoothing
 
 - **1/24 or 1/48 octave for looking,** so that combs and coherence dips are visible. With 1/3 octave a comb looks like a soft slope that seems to need EQ [O08](sources.md#o08) [W09](sources.md#w09).
 - **1/6 to 1/3 octave for deciding about tone,** because this is about how the ear groups.
 - Switch between both. Never decide from a heavily smoothed curve alone.
+- Noise floor 1/3 octave, edge of the area 1/6, on axis and at the crossover 1/24 [K01](sources.md#k01).
+- To judge a filter, the analyzer needs about four times the resolution of its width [K01](sources.md#k01).
 - Then zoom out: a deviation you can't see in the full view is rarely audible [W09](sources.md#w09).
 
 ## 8. The mic
@@ -134,6 +152,9 @@ In a small club, 3 m from the walls may leave almost nothing. Then keep at least
 - A USB mic has no common clock with the output. Fine for tone, not for delay and phase [G07](sources.md#g07).
 - Beyond about 60 m, and outdoors in wind even closer, highs vary by several dB from one measurement to the next [P03](sources.md#p03) [N23](sources.md#n23). Irrelevant in a club.
 
+- **Comparing two mics:** put them one after the other at **the same place**. Side by side, the place already makes a difference [K01](sources.md#k01).
+- An omnidirectional mic (the usual measurement mic) shows more room than a directional one. A cardioid mic looks better, but has less bass with distance and flatters the result [K01](sources.md#k01).
+
 ## 9. Test signals
 
 | Signal | Pros | Cons |
@@ -143,3 +164,27 @@ In a small club, 3 m from the walls may leave almost nothing. Then keep at least
 | Music | Nobody complains, works during the show | Only where the music has energy. Mixed with noise it fills the gaps |
 | Sine | Finds rattling, hum and polarity errors | One frequency only. **Highest thermal load, especially for tweeters** |
 | Short bursts (wavelets, kick) | Reveal timing errors by ear | No complete curve |
+
+## 10. What you should expect
+
+If the result differs, look for the reason first [K01](sources.md#k01) [K02](sources.md#k02):
+
+| Situation | Expected |
+|---|---|
+| Middle of the area against the edge | Highs up to 6 dB lower at the edge, bass equal |
+| Twice as far away | -6 dB for direct sound, in a room less, mostly in the bass |
+| Further back | Less highs, more bass, lower coherence in the highs |
+| Left against right, mirrored | Within 1 to 2 dB in the mids. Otherwise: fault, or the room is not symmetrical |
+| Second equal speaker next to the first | +6 dB in the bass |
+| Four subs in a block **without** a rise in the bass | Suspicious: one may be reversed |
+| Mic on the floor | +6 dB |
+| Generator +3 dB | +3 dB, coherence equal or better |
+
+**When is a transfer function valid?** Only if the system stays the same during the measurement: no limiter or compressor working, no clipping, no effect, no moving mic [K01](sources.md#k01). Otherwise the coherence falls, and the curve is an average of several states.
+
+## 11. During the evening
+
+- With an audience, floor reflections disappear, and with the temperature all delays shift: 0.6 m/s per °C. From 18 to 28 °C, 1.7 %: 10 m of path arrive 0.5 ms earlier (**Physics**). Irrelevant for the bass, visible for the highs between distant speakers.
+- **Feedback is not visible in the transfer function**, because it follows the signal and the coherence is good. Use the spectrum [K01](sources.md#k01).
+- With music and several zones, the curve is only valid as a comparison with one that you stored under the same conditions. So store a reference after the tuning.
+- If a change appears that you can't explain, don't use EQ. Is it plausible at all?

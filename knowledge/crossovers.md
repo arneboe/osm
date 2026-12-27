@@ -15,6 +15,19 @@ So the settings on both sides **don't have to be equal.** Often a gap between th
 
 **Crossover frequency = the frequency at which both are equally loud,** measured. Turning up the sub moves it upwards.
 
+### Changing a level moves the crossover
+How far, depends on the acoustic slope (**Physics**, crossover at 100 Hz, sub raised):
+
+| Sub louder by | 24 dB/oct | 18 dB/oct | 12 dB/oct |
+|---|---|---|---|
+| 3 dB | 109 Hz | 112 Hz | 119 Hz |
+| 6 dB | 119 Hz | 126 Hz | 141 Hz |
+| 10 dB | 133 Hz | 147 Hz | 178 Hz |
+
+- With perfect Linkwitz-Riley speakers the phase would still match at the new frequency. **Real speakers only match near the frequency they were aligned at.** In an example, a woofer turned down by 6 dB moved its crossover from 1200 to 800 Hz, where the two ways were far out of phase [K02](sources.md#k02).
+- **Too much low-mid? Don't turn down the amp of the woofer.** The tweeter then has to play lower and louder than planned, and for the same level its excursion is four times as large per octave down. Use an EQ on the hump, so the crossover stays [K01](sources.md#k01) [K02](sources.md#k02).
+- More subs, or subs moved to a wall, are also "louder". Turn them down until the crossover is where it was. The gain is headroom, not a different tone [K02](sources.md#k02).
+
 ## 2. Procedure
 
 1. Get manufacturer's settings. If there are any, use them and stop here.
@@ -24,6 +37,8 @@ So the settings on both sides **don't have to be equal.** Often a gap between th
 5. Set the filters so that **filter + speaker** meets the target. `dsp_curve` calculates the filter.
 6. Set levels, then align ([sub-top-alignment.md](sub-top-alignment.md)).
 7. Check the sum and the maximum level: does one of them have to do too much?
+
+**Order when the transition is not smooth** [K03](sources.md#k03): slope → polarity → time → move the two filter frequencies apart or together → only then EQ. A dip often needs more overlap, a hump less. For the measurement: same drive for both, delay in the analyzer untouched, mic between the two drivers, not on the axis of the horn [K01](sources.md#k01).
 
 ## 3. Which frequency between sub and top?
 
@@ -71,6 +86,27 @@ Same slope acoustically on both sides makes the phase slopes more similar and th
 - **Horns:** at or slightly below the lower limit frequency. The excursion below is enormous.
 - For protection the high pass is as important as the limiter [L03](sources.md#l03). A limiter doesn't know about excursion.
 
+### The high pass turns the phase of the sub only
+The high pass that protects the sub usually sits on the sub output. It turns the phase of the sub up to the crossover, but not the phase of the top [K06](sources.md#k06). **Physics**, 24 dB Butterworth high pass, crossover LR24, ideal speakers:
+
+| High pass / crossover | Phase at the crossover | Worst loss between them | With the best delay |
+|---|---|---|---|
+| 30 / 100 Hz | 46° | -0.9 dB | -0.2 dB (sub +1.3 ms) |
+| 30 / 80 Hz | 57° | -1.5 dB | -0.3 dB (sub +2.0 ms) |
+| 40 / 100 Hz | 61° | -1.7 dB | -0.3 dB (sub +1.7 ms) |
+| 40 / 80 Hz | 78° | **-2.9 dB** | -0.6 dB (sub +2.8 ms) |
+| 45 / 80 Hz | 89° | **-4.0 dB** | -0.8 dB (sub +3.2 ms) |
+
+Three ways to handle it:
+
+| Way | Pros | Cons |
+|---|---|---|
+| **Find the delay by measuring** (the normal way) | Contains filters, boxes and distance at once | Exact at one frequency only. A small rest remains |
+| **The same high pass on the top as well** | Both turn equally, the sum is exact at all frequencies | Costs filters. On the 4x4 Mini: two EQ bands of type `highPass` on the woofer output of the top, at the same frequency, Q 0.54 and 1.31. Tweeters don't need it |
+| **High pass in front of the crossover** | The cleanest | The 4x4 Mini has no filters on its inputs |
+
+For a normal club the delay is enough. The second way is worth it when the high pass is less than an octave below the crossover. **Whenever this high pass is changed or moved to another place in the DSP, align again.**
+
 ### Price of the high pass
 Delay in the bass: a 24 dB/oct high pass at 40 Hz delays 100 Hz by about 2 ms, the box contributes about 2 more [G08](sources.md#g08). This is part of the relative alignment. After every change: align again.
 
@@ -91,4 +127,13 @@ Same principles, but with centimeters instead of meters:
 - 60° at 2 kHz are 0.08 ms or 3 cm. **The angle to the box decides.** Correct on axis may be cancelled for a listener below.
 - **Check at listening height, at several distances and angles.** Our own example: flat on axis, 5 to 15 dB dip where people stand, because the woofer arrived 0.16 to 0.32 ms later there.
 - Choose the delay so that the **worst place is best**. The tool `crossover` does exactly that (above 700 Hz).
+- **The alignment holds over distance** if the mic is equally far from both drivers. Aligned on the axis of the horn, it is only right at this distance [K01](sources.md#k01).
 - Protection of the tweeter: high pass never lower or flatter than the datasheet. Active tweeters without a capacitor get every pop and any DC. Never swap cables while the amp is on.
+
+### Capacitor in front of an active tweeter
+Active two-way speakers often have nothing between amp and tweeter. A pop, DC from a broken amp, or a swapped cable then kills it, and no setting in the DSP helps. A capacitor in series does [K03](sources.md#k03):
+
+- Size: C in µF = 159000 / (f · Z), with f **one octave below** the crossover. Example: crossover 2 kHz, so f = 1 kHz, 8 Ω: **20 µF** (**Physics**).
+- Film capacitor, at least 200 V. The book adds a resistor of 1.5 times the impedance in parallel to the tweeter, against resonance.
+- **Price** at the crossover: -1.0 dB and 27° of phase (**Physics**). So after installing it, measure and align woofer and tweeter again.
+- It is a second safety net, not a replacement for high pass and limiter. Changing the speaker is Arne's decision.
