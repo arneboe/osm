@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { afterEach, test } from "node:test";
 import { OsmClient, OsmError } from "../src/osm/client.ts";
+import { delaysFor } from "../src/tools/subtop.ts";
 
 type Handler = (request: { id: number; method: string; params: Record<string, unknown> }, socket: Socket) => void;
 let server: Server | undefined;
@@ -81,4 +82,13 @@ test("if OSM closes, open requests fail and the next one reconnects", async () =
 test("OSM not running gives a clear message", async () => {
   const osm = new OsmClient(async () => ({ port: 1, token: "" }));
   await assert.rejects(osm.request("x"), /not running/);
+});
+
+test("sub and top: delay is taken away before some is added", () => {
+  const now: Record<string, any> = { "out1.delay": 1, "out2.delay": 0.5, "out3.delay": 3, "out4.delay": 3, "out3.invert": false, "out4.invert": true };
+  const get = (shift: number, invert = false) => delaysFor(shift, invert, [3, 4], [1, 2], (key) => now[key]);
+  assert.deepEqual(get(2), { "out3.delay": 5, "out4.delay": 5 });
+  assert.deepEqual(get(-2), { "out3.delay": 1, "out4.delay": 1 });
+  assert.deepEqual(get(-5), { "out3.delay": 0, "out4.delay": 0, "out1.delay": 3, "out2.delay": 2.5 });
+  assert.deepEqual(get(0, true), { "out3.invert": true, "out4.invert": false });
 });

@@ -259,7 +259,7 @@ These only concern the noise. The DSP has the limiter and the crossover limits b
 |---|---|
 | Generator start | -50 dBFS, then a smooth fade-in of 4 dB per second |
 | Generator ceiling | -12 dBFS |
-| Level at the mic | 85 dB(A) slow, once the mic is level-calibrated |
+| Level at the mic | 85 dB(A) slow, once the mic is level-calibrated. **Only stored so far, not checked** |
 | Longest noise per measurement | 60 s |
 | Signals | Pink noise, music noise and sweeps |
 
@@ -306,6 +306,7 @@ Points from OSM's source code that the bridge has to account for:
 
    Up to FFT14, coherence is a usable check. At FFT16, and probably in the LTW bass with its equally long windows, it is a weak one. With noise as loud as the signal, OSM still shows about 0.72, just above its default threshold of 0.7. An SNR of 10 dB corresponds to about 0.95.
 3. **OSM averages the ratio |mic| / |reference|** per frame. Noise therefore does not average out; it raises the result. Dips look shallower and quiet ranges louder than they are.
+4. **Fixed on 2026-12-27, a bug of the original OSM:** before the FFT, OSM removes the constant offset from each window. It subtracted the sum of the samples instead of their average, which made the offset about 65536 times larger with FFT16. The rounding of 32 bit numbers then spread it to the sample rate divided by powers of two and the multiples of that (at 48 kHz for example 3, 6, 9, 12 and 15 kHz). Single points there were wrong by up to 1.5 dB, their neighbours were not. The fix is one division in `FourierTransform::fast()`, and `room.test.ts` checks these points. The background of the impulse response also became lower, with FFT16 from -74 to -101 dB. LTW was never affected, it doesn't subtract an offset. **Traces stored before that with a fixed FFT size still contain the error.**
 
 Coherence stays the first check. Because of these points, the bridge adds two more:
 
@@ -539,8 +540,14 @@ Curves which OSM cannot calculate are imported with a `*` at the end of the name
 | 8 | Resonance, Q and extra resistance from a near-field measurement | Python, `closed_box` | Built, stays there |
 | 9 | Disturbed moments during a measurement | Python, part of `measure` | Built. Not in OSM: its coherence shows it at that moment |
 | 10 | Level without the share of noise, signal to noise ratio per band | OSM | Open, see "Tuning coherence" below |
-| 11 | Suggested crossover, delay and EQ | Python | Open. So far only in scripts made for one speaker |
+| 11 | Suggested crossover, delay and EQ | Python | Delay and polarity of sub and top: built, `sub_top`. Crossover and EQ open |
 | 12 | EQ with the filter definitions of the DSP | - | Not needed any more because of 1 |
+| 13 | Average in the complex plane, repeated sweeps | OSM records, Python calculates, `measure` with `method` | Built 2026-12-27 |
+| 14 | Reverberation time and room modes | Python, `reverberation` | Built 2026-12-27 |
+| 15 | Sound level by half hours | OSM writes the log, Python calculates, `sound_level` | Built 2026-12-27 |
+| 16 | Limiter: peak or average | Python, `limiter_test` | Built 2026-12-27. Test on the 4x4 Mini missing |
+
+13 to 16 and `sub_top` are tested with simulated signals and through OSM's internal loop, **not in a real room yet**.
 
 Also open: the ticks in OSM's list of traces stay on when a trace is hidden by Claude. The charts are right.
 
@@ -569,4 +576,4 @@ At 10 dB SNR all three show 0.95 to 0.97. Spacing and averaging combined, and th
 
 **Take it up again if** the SNR in a band we want to tune is below 15 dB, or repeated recordings differ although the coherence is high.
 
-**What to build:** OSM records mic and reference, a new tool `read_quality` calculates coherence, magnitude and phase from them, and OSM can show the result as its own trace. Test: unrelated signals and signals with known SNR must give the calculated values. So far it is only simulated with white noise.
+**Built on 2026-12-27** as `measure` with `method` recorded or sweep, with Hann windows overlapping by half and smoothing over 1/24 octave. The live display is unchanged. The original idea was: OSM records mic and reference, a new tool `read_quality` calculates coherence, magnitude and phase from them, and OSM can show the result as its own trace. Test: unrelated signals and signals with known SNR must give the calculated values. So far it is only simulated with white noise.

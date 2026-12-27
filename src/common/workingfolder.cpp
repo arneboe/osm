@@ -46,6 +46,13 @@ QString workingfolder::controlFilePath()
     return common.isEmpty() ? "" : common + "/control.json";
 }
 
+QString workingfolder::levelsPath()
+{
+    auto path = commonPath() + "/levels";
+    QDir("/").mkpath(path);
+    return path;
+}
+
 QString workingfolder::commonPath()
 {
     // separate folder for tests, so that they don't touch settings and autosave of the user

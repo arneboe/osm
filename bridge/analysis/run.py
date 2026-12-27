@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 
+import signals
 import speaker
 
 
@@ -35,7 +36,7 @@ def traces(data):
 
 def positions(d):
     t = traces(d["traces"])
-    return speaker.positions([x.z for x in t], t[0].step, d["fmin"], d["fmax"], d["resolution"])
+    return speaker.positions([x.z for x in t], t[0].step, d["fmin"], d["fmax"], d["resolution"], d["reference"])
 
 
 def change(d):
@@ -51,6 +52,51 @@ def crossover(d):
     return speaker.crossover([(t.z, t.filter(p["filterLow"]), t.filter(p["filterHigh"])) for t, p in zip(rest, d["positions"])],
                              bare(low, low.filter(d["low"]["filter"])), bare(high, high.filter(d["high"]["filter"])), low.step,
                              d["crossover"], (low.filter(d["plannedLow"]), low.filter(d["plannedHigh"])))
+
+
+def sub_top(d):
+    """The curves contain the settings of the DSP. For planned ones they are divided by the old filter and multiplied by the new."""
+    places = d["places"]
+    flat = traces([p[k] for p in places for k in ("sub", "top", "both") if p.get(k)])
+    result, i = [], 0
+    for p in places:
+        given = {}
+        for k in ("sub", "top", "both"):
+            if p.get(k):
+                # the delay which is set in OSM moves the curve, but not the sound
+                given[k] = flat[i].z * np.exp(-2j * np.pi * flat[i].frequency * p[k]["osmDelay"] / 1000)
+                frequency, i = flat[i].frequency, i + 1
+        planned = []
+        for k in ("sub", "top"):
+            z = given[k]
+            if "filter" in p[k]:
+                then, now = (speaker.dsp_filter(p[k][x]["rows"], p[k][x]["delay"], frequency) for x in ("filter", "planned"))
+                z = z * now / np.where(np.abs(then) < 1e-3, 1e-3, then)
+            planned.append(z)
+        result.append((given["sub"], given["top"], given.get("both"), *planned))
+    return speaker.sub_top(result, flat[0].step, d["fmin"], d["fmax"], d["longest"])
+
+
+def transfer(d):
+    mic, reference = floats(d["mic"]), floats(d["reference"])
+    t = signals.transfer(mic, reference, d["rate"], d["nfft"], d.get("sweep"), d["calibration"])
+    step = d["rate"] / d["nfft"]
+    encode = lambda x: base64.b64encode(np.asarray(x, "<f4").tobytes()).decode()
+    z = t["z"]
+    return dict(frequency=encode(np.arange(len(z)) * step), magnitude=encode(speaker.db(z)), phase=encode(np.degrees(np.angle(z))),
+                coherence=encode(t["coherence"]), impulse=None if t["impulse"] is None else encode(t["impulse"]), quality=t["quality"])
+
+
+def decay(d):
+    return signals.decay(floats(d["impulse"]), d["rate"])
+
+
+def limiter(d):
+    return signals.limiter({name: [(floats(s["mic"]), floats(s["reference"])) for s in steps] for name, steps in d["series"].items()})
+
+
+def sound_level(d):
+    return signals.sound_level(d["log"], d["now"], d["correctionA"], d["correctionC"], d["limit"])
 
 
 def closed_box(d):
@@ -70,10 +116,11 @@ def plain(value):
 
 
 if __name__ == "__main__":
-    functions = dict(positions=positions, change=change, crossover=crossover, closed_box=closed_box, quality=quality)
+    functions = dict(positions=positions, change=change, crossover=crossover, closed_box=closed_box, quality=quality, sub_top=sub_top,
+                     transfer=transfer, decay=decay, limiter=limiter, sound_level=sound_level)
     try:
         result = functions[sys.argv[1]](json.loads(sys.stdin.buffer.read()))
     except ValueError as error:
         print(json.dumps({"error": str(error)}))
     else:
-        print(json.dumps({"result": result}, default=plain))
+        print(json.dumps({"result": result}, default=plain, allow_nan=False))

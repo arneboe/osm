@@ -26,7 +26,8 @@ export interface Trace<T> {
   data: T;
 }
 
-const folder = process.env.OSM_SESSIONS ?? join(import.meta.dirname, "../../sessions");
+/** Copies of traces and impulse responses. Not part of the repository. */
+export const folder = process.env.OSM_SESSIONS ?? join(import.meta.dirname, "../../sessions");
 
 /** Saves the open project before something is deleted from it. */
 export async function saveBackup(osm: OsmClient): Promise<string> {

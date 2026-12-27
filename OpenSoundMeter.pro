@@ -46,6 +46,7 @@ SOURCES += src/main.cpp \
     src/control/approval.cpp \
     src/control/chat.cpp \
     src/control/controlserver.cpp \
+    src/control/levellog.cpp \
     src/control/limits.cpp \
     src/control/noise.cpp \
     src/control/objectaccess.cpp \
@@ -258,6 +259,7 @@ HEADERS += \
     src/control/approval.h \
     src/control/chat.h \
     src/control/controlserver.h \
+    src/control/levellog.h \
     src/control/limits.h \
     src/control/noise.h \
     src/control/objectaccess.h \

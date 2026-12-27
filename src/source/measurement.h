@@ -110,6 +110,22 @@ public:
     Q_INVOKABLE void resetAverage() noexcept override;
     Q_INVOKABLE Shared::Source store() override;
 
+    /**
+     * Keeps the next samples of mic and reference in memory, exactly as they go into the calculation: with gain, delay and
+     * input filter, without the calibration curve. A new recording replaces the old one, 0 samples delete it.
+     * Lock the source before recording() is used.
+     */
+    struct Recording {
+        size_t wanted = 0;
+        std::vector<float> mic, reference;
+    };
+    void record(size_t samples);
+    //! ends the recording early, what is there stays
+    void finishRecording();
+    const Recording &recording() const noexcept;
+    //! frequency, gain (dB), phase (degrees)
+    const QList<QVector<float>> &calibrationList() const noexcept;
+
     long estimated() const noexcept;
     long estimatedDelta() const noexcept;
 
@@ -166,6 +182,7 @@ private:
     std::atomic<bool>       m_onReset;
 
     Container::Circular<float> m_data, m_reference, m_loopBuffer;
+    Recording m_recording;
     struct Meters {
         std::unordered_map<::Abstract::LevelsData::Key, Meter, ::Abstract::LevelsData::Key::Hash> m_meters;
         Meter m_reference;

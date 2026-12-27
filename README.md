@@ -259,7 +259,8 @@ You do not need to know these tools, you can simply say what you want. The table
 | Noise | `noise_start`, `noise_stop` | See [section 4](#4-noise-and-the-stop-button) |
 | DSP | `dsp_state`, `dsp_describe`, `dsp_apply`, `dsp_propose`, `dsp_history`, `dsp_revert`, `dsp_preset`, `dsp_curve`, `dsp_trace`, `dsp_speaker`, `dsp_device` | Everything in the DSP window |
 | Measure | `measure`, `show_traces` | See below |
-| Tune | `positions`, `check_change`, `crossover`, `closed_box` | See below |
+| Tune | `positions`, `check_change`, `crossover`, `sub_top`, `closed_box` | See below |
+| Room and level | `reverberation`, `sound_level`, `limiter_test` | See below |
 
 ### `measure`: one complete measurement
 
@@ -271,12 +272,21 @@ You do not need to know these tools, you can simply say what you want. The table
 
 It compares the readings and reports the ones that stand out, for example because somebody was talking. If the stored one is affected, it stores again.
 
+For noisy rooms and for the bass, Claude can also **record** mic and reference, with pink noise or with repeated sweeps. Background noise then averages out instead of making quiet ranges look too loud. The mic also hears people, so such a recording is only possible while the noise is running, stays in memory and is deleted after the calculation.
+
 ### Tools for tuning
 
 - **`positions`** combines several mic positions and calculates which correction is justified. The more the positions differ, the smaller it gets.
 - **`check_change`** checks whether a change in the DSP did what it should. It compares two measurements with the calculated filter and removes the share of background noise. If they do not match, something is wrong: another output, a moved mic or a wrong assumption.
 - **`crossover`** finds out when woofer and tweeter arrive at each position and how much level is lost between them. It can try other delays for all positions at once. It is not meant for subwoofers, because it has to cut off the reflections of the room, and nothing below about 500 Hz is left then.
+- **`sub_top`** does this for subwoofer and top, with the room. From measurements at several places it finds the delay and polarity whose worst place is best, warns about settings that are a whole cycle off, and checks the calculation against a measurement of both.
 - **`closed_box`** calculates resonance and Q of a woofer in a closed box from a measurement right in front of the cone. With the data of the driver it also shows extra resistance, for example from a bad contact.
+
+### Tools for room and level
+
+- **`reverberation`** calculates the reverberation time per octave and shows which bass notes ring longer than others (room modes).
+- **`sound_level`** lets OSM write a log of the sound level, one line per second and no sound. Claude evaluates it by half hours as in DIN 15905-5 and says how loud the rest of the current half hour may be. The mic has to be level-calibrated, and it does not replace an official measurement.
+- **`limiter_test`** finds out whether a limiter reacts to the average or to the peak. It needs a cable from the DSP back into the interface, and no amp on this output.
 
 ## 11. Known gaps
 
@@ -285,6 +295,7 @@ It compares the readings and reports the ones that stand out, for example becaus
 - If you change the DSP during a measurement, the measurement is not discarded.
 - Two presets cannot be compared in the window.
 - `measure`, `show_traces` and `closed_box` are tested with a simulated DSP or stored data, but not yet in a complete run with real speakers.
+- Recording, `sub_top`, `reverberation`, `sound_level` and `limiter_test` are only tested with simulated rooms, speakers and limiters.
 - The whole system has not been used in a club yet.
 
 More background, the measuring procedure and the open points are in [PLAN.md](claude-handover/PLAN.md). The license is that of the original, see [LICENSE](LICENSE).

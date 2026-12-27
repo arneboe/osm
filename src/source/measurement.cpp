@@ -548,6 +548,11 @@ void Measurement::transform()
             r = filterR->operator()(r);
         }
 
+        if (m_recording.mic.size() < m_recording.wanted) {
+            m_recording.mic.push_back(d);
+            m_recording.reference.push_back(r);
+        }
+
         m_dataFT.add(d, r);
         m_deconvolution.add(d, r);
         m_delayFinder.add(d, r);
@@ -738,6 +743,30 @@ Shared::Source Measurement::clone() const
     cloned->setActive(active());
 
     return std::static_pointer_cast<Abstract::Source>(cloned);
+}
+void Measurement::record(size_t samples)
+{
+    // the memory is reserved outside of the lock
+    Recording recording;
+    recording.wanted = samples;
+    recording.mic.reserve(samples);
+    recording.reference.reserve(samples);
+
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    std::swap(m_recording, recording);
+}
+void Measurement::finishRecording()
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    m_recording.wanted = m_recording.mic.size();
+}
+const Measurement::Recording &Measurement::recording() const noexcept
+{
+    return m_recording;
+}
+const QList<QVector<float>> &Measurement::calibrationList() const noexcept
+{
+    return m_calibrationList;
 }
 long Measurement::estimated() const noexcept
 {

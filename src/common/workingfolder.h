@@ -28,6 +28,8 @@ public:
     static QString autosaveFilePath();
     static QString settingsFilePath();
     static QString controlFilePath();
+    //! folder for the logs of the sound level, is created
+    static QString levelsPath();
 
 private:
     workingfolder() = default;

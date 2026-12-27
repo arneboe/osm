@@ -47,7 +47,8 @@ def pink_level(z, f, low, high):
 
 
 def impulse(z):
-    return np.fft.irfft(np.append(z, 0))
+    """Without the value at 0 Hz: OSM divides two values there which are only rounding errors."""
+    return np.fft.irfft(np.concatenate([[0], z[1:], [0]]))
 
 
 def arrival(z, step, low=1500, high=18000):
@@ -83,9 +84,10 @@ def dsp_filter(rows, delay_ms, f):
 
 
 def positions(curves, step, low, high, per_octave, reference=(300, 3000)):
-    """Several positions: every curve relative to its own midrange, so that the distance does not matter."""
+    """Several positions: every curve relative to its own level in the reference band, so that the distance does not matter.
+    Without a reference (None) the real levels are compared, for example to see how evenly a subwoofer fills the room."""
     f = frequencies(curves[0], step)
-    middle = [pink_level(z, f, *reference) for z in curves]
+    middle = [pink_level(z, f, *reference) if reference else 0.0 for z in curves]
     rows = []
     for centre, mask in bands(f, low, high, per_octave):
         x = np.array([level(z, mask) - m for z, m in zip(curves, middle)])
@@ -94,7 +96,9 @@ def positions(curves, step, low, high, per_octave, reference=(300, 3000)):
         # the more the positions differ, the less it belongs to the speaker (plan, section 9)
         correction = -average * average ** 2 / (average ** 2 + spread ** 2) if average else 0.0
         rows.append(dict(Hz=centre, average=average, lowest=x.min(), highest=x.max(), spread=spread, correction=correction))
-    return dict(midrange=middle, rows=rows)
+        if not reference:
+            del rows[-1]["correction"]  # depends on the level of the measurement
+    return dict(reference=middle, rows=rows)
 
 
 def change(before, after, coherence_before, coherence_after, filter_before, filter_after, step, low, high, per_octave):
@@ -167,6 +171,60 @@ def crossover(measured, low, high, step, crossover_hz, planned):
     worst = np.min(scan, axis=0)
     return dict(positions=result, shifts=[dict(low_later_ms=s, loss=list(x), worst=w) for s, x, w in zip(shifts, np.transpose(scan), worst)],
                 best_low_later_ms=float(shifts[int(np.argmax(worst))]))
+
+
+def sub_top(places, step, low, high, longest=20.0, similar_db=0.5, overlap_db=10.0):
+    """Delay and polarity of a sub to a top, for all places at once. With the room, because in the bass it cannot be cut off.
+
+    places: per place (sub, top, both or None, planned sub, planned top). The first three as measured, with the same time
+    reference; the planned ones are what is calculated with. Loss: level of the sum compared with both exactly in phase, average
+    of the 1/6 octaves in which both are within overlap_db.
+    """
+    f = frequencies(places[0][0], step)
+    shifts = np.round(np.arange(-longest, longest + 0.01, 0.1), 2)
+    grid = bands(f, low, high, 6)
+    power = lambda z, m: np.sum(np.abs(z[m]) ** 2)
+    losses, bests, result = [], [], []
+    for number, (sub0, top0, both, sub, top) in enumerate(places, 1):
+        near = [(c, m) for c, m in grid if abs(level(sub, m) - level(top, m)) <= overlap_db]
+        if len(near) < 2:
+            raise ValueError(f"Place {number}: sub and top are nowhere within {overlap_db:g} dB of each other between {low:g} and {high:g} Hz")
+        loss = np.empty((2, len(shifts), len(near)))
+        envelope = np.zeros(len(shifts), complex)
+        for i, (_, m) in enumerate(near):
+            cross = np.exp(-2j * np.pi * np.outer(shifts, f[m]) / 1000) @ (sub[m] * top[m].conj())
+            alone, together = power(sub, m) + power(top, m), np.sum((np.abs(sub[m]) + np.abs(top[m])) ** 2)
+            for k, sign in enumerate((1, -1)):
+                loss[k, :, i] = 10 * np.log10(np.maximum(alone + 2 * sign * cross.real, 1e-3 * together) / together)
+            envelope += cross / together
+        losses.append(loss.mean(axis=2))
+        # without looking at the phase: the shift at which both arrive at the same time as wave packets
+        bests.append(shifts[int(np.argmax(np.abs(envelope)))])
+        entry = dict(from_hz=near[0][0], to_hz=near[-1][0], present=losses[-1][0, len(shifts) // 2],
+                     worst_band=loss[0, len(shifts) // 2].min(), check_db=None)
+        if both is not None:
+            wrong = [level(both, m) - level(sub0 + top0, m) for _, m in near]
+            entry["check_db"] = float(np.sqrt(np.mean(np.square(wrong))))
+        result.append(entry)
+    losses = np.array(losses)  # place, polarity, shift
+    worst = losses.min(axis=0)
+    together = float(np.median(bests))
+    crossing = float(np.sqrt(np.median([p["from_hz"] for p in result]) * np.median([p["to_hz"] for p in result])))
+    choices = []
+    for k in range(2):
+        w = worst[k]
+        for i in range(1, len(shifts) - 1):
+            if w[i] >= w[i - 1] and w[i] > w[i + 1]:
+                choices.append(dict(sub_later_ms=float(shifts[i]), invert=bool(k), worst=float(w[i]), average=float(losses[:, k, i].mean()),
+                                    cycles_off=float((shifts[i] - together) * crossing / 1000), loss=losses[:, k, i].tolist()))
+    choices.sort(key=lambda c: -c["worst"])
+    # one cycle more or less looks almost as good. Among similar ones the one counts whose wave packets arrive together. Half a
+    # cycle with the other polarity is often just as good, because sub and top turn the phase differently: then change less
+    equal = [c for c in choices if c["worst"] > choices[0]["worst"] - similar_db] if choices else []
+    nearest = min((abs(c["cycles_off"]) for c in equal), default=0)
+    best = min((c for c in equal if abs(c["cycles_off"]) < nearest + 0.15), key=lambda c: (c["invert"], abs(c["sub_later_ms"])), default=None)
+    return dict(places=result, arrive_together_ms=together, around_hz=crossing, best=best, choices=choices[:6],
+                spread_of_arrival_ms=float(np.ptp(bests)))
 
 
 def closed_box(z, step, driver=None, low=33, high=260):

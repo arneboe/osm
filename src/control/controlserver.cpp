@@ -39,15 +39,17 @@
 #include "common/settings.h"
 #include "common/workingfolder.h"
 #include "control/approval.h"
+#include "control/levellog.h"
 #include "dsp/controller.h"
 #include "generator/generator.h"
+#include "source/measurement.h"
 #include "sourcelist.h"
 
 namespace control {
 
 ControlServer::ControlServer(Settings *settings, std::shared_ptr<SourceList> sourceList, QObject *parent) :
     QObject(parent),
-    m_settings(settings), m_sourceList(sourceList), m_access(sourceList)
+    m_settings(settings), m_sourceList(sourceList), m_levelLog(new LevelLog(this)), m_access(sourceList)
 {
     connect(&m_server, &QTcpServer::newConnection, this, &ControlServer::onNewConnection);
 }
@@ -83,6 +85,9 @@ void ControlServer::setNoise(Noise *noise)
     connect(noise, &Noise::changed, this, &ControlServer::noiseChanged);
     connect(noise, &Noise::ended, this, [this](const QString &reason) {
         log(tr("Noise off: %1").arg(reason));
+        if (auto measurement = m_recorded ? qobject_cast<Measurement *>(m_recorded.get()) : nullptr) {
+            measurement->finishRecording();
+        }
     });
 }
 
@@ -247,6 +252,15 @@ QString ControlServer::describeCall(const QString &method, const QJsonObject &pa
     if (method == "noise_stop") {
         return tr("Stop noise");
     }
+    if (method == "record_start") {
+        return tr("Record mic and reference for %1 s").arg(params["seconds"].toDouble());
+    }
+    if (method == "level_start") {
+        return tr("Start the log of the sound level");
+    }
+    if (method == "level_stop") {
+        return tr("Stop the log of the sound level");
+    }
     if (method.startsWith("dsp_")) {
         auto values = params["changes"].toObject(params["values"].toObject());
         for (auto it = values.begin(); it != values.end(); ++it) {
@@ -294,6 +308,9 @@ void ControlServer::onNewConnection()
         connect(socket, &QTcpSocket::disconnected, this, [this, socket]() {
             m_authorized.remove(socket);
             m_approval->withdraw(socket);
+            if (m_recorder == socket) {
+                deleteRecording();
+            }
             socket->deleteLater();
             if (m_noise->isRunning() && !isConnected()) {
                 m_noise->stop("connection to the bridge lost");
@@ -317,7 +334,8 @@ void ControlServer::onReadyRead(QTcpSocket *socket)
 bool ControlServer::isChange(const QString &method) const
 {
     static const QStringList READING {"dsp_state", "dsp_describe", "dsp_history", "dsp_curve", "dsp_read_preset"};
-    return method == "set" || method == "invoke" || method.startsWith("noise_") || (method.startsWith("dsp_") && !READING.contains(method));
+    return method == "set" || method == "invoke" || method.startsWith("noise_") || method == "record_start"
+           || method == "level_start" || method == "level_stop" || (method.startsWith("dsp_") && !READING.contains(method));
 }
 
 void ControlServer::execute(const QString &method, QJsonObject params, const QJsonValue &id, QTcpSocket *socket, const QStringList &approved)
@@ -455,6 +473,34 @@ QJsonValue ControlServer::handle(const QString &method, const QJsonObject &param
     }
     if (method == "image") {
         return image(params);
+    }
+    if (method == "record_start") {
+        return startRecording(params, socket);
+    }
+    if (method == "record_state") {
+        return recordingState();
+    }
+    if (method == "record_data") {
+        return recordingData(params);
+    }
+    if (method == "record_delete") {
+        deleteRecording();
+        return {};
+    }
+    if (method == "level_start") {
+        auto source = m_access.findSource(QUuid::fromString(params["source"].toString()));
+        auto measurement = source ? qobject_cast<Measurement *>(source.get()) : nullptr;
+        if (!measurement || !measurement->active()) {
+            throw Error("source has to be a measurement which is switched on");
+        }
+        return m_levelLog->start(measurement);
+    }
+    if (method == "level_stop") {
+        m_levelLog->stop("stopped by Claude");
+        return m_levelLog->status();
+    }
+    if (method == "level_status") {
+        return m_levelLog->status();
     }
 
     auto name = params["target"].toString();
@@ -684,6 +730,77 @@ QJsonObject ControlServer::data(const QJsonObject &params) const
         encoded[it.key()] = QString::fromLatin1(it.value().toBase64());
     }
     return {{"name", source->name()}, {"type", source->objectName()}, {"total", total}, {"columns", encoded}};
+}
+
+QJsonObject ControlServer::startRecording(const QJsonObject &params, QTcpSocket *socket)
+{
+    // the mic also hears people, so it is only recorded during a measurement and never written to a file by OSM
+    if (!m_noise->isRunning()) {
+        throw Error("a recording is only possible while noise is running");
+    }
+    auto seconds = params["seconds"].toDouble();
+    if (!(seconds > 0 && seconds <= MAX_RECORDING)) {
+        throw Error(QString("seconds has to be between 0 and %1").arg(MAX_RECORDING));
+    }
+    auto source = m_access.findSource(QUuid::fromString(params["source"].toString()));
+    auto measurement = source ? qobject_cast<Measurement *>(source.get()) : nullptr;
+    if (!measurement || !measurement->active()) {
+        throw Error("source has to be a measurement which is switched on");
+    }
+    deleteRecording();
+    measurement->record(static_cast<size_t>(seconds * measurement->sampleRate()));
+    m_recorded = source;
+    m_recorder = socket;
+    return recordingState();
+}
+
+QJsonObject ControlServer::recordingState() const
+{
+    auto measurement = m_recorded ? qobject_cast<Measurement *>(m_recorded.get()) : nullptr;
+    if (!measurement) {
+        throw Error("there is no recording");
+    }
+    QJsonArray calibration;
+    std::lock_guard<Abstract::Source> guard(*measurement);
+    if (measurement->calibration()) {
+        for (const auto &row : measurement->calibrationList()) {
+            calibration.append(QJsonArray {row[0], row[1], row[2]});
+        }
+    }
+    const auto &recording = measurement->recording();
+    return {
+        {"sampleRate", static_cast<int>(measurement->sampleRate())},
+        {"samples", static_cast<double>(recording.mic.size())},
+        {"wanted", static_cast<double>(recording.wanted)},
+        {"calibration", calibration}
+    };
+}
+
+QJsonObject ControlServer::recordingData(const QJsonObject &params) const
+{
+    auto measurement = m_recorded ? qobject_cast<Measurement *>(m_recorded.get()) : nullptr;
+    if (!measurement) {
+        throw Error("there is no recording");
+    }
+    std::lock_guard<Abstract::Source> guard(*measurement);
+    const auto &recording = measurement->recording();
+    auto size  = static_cast<double>(recording.mic.size());
+    auto from  = static_cast<int>(std::clamp(params["from"].toDouble(), 0., size));
+    auto count = static_cast<int>(std::clamp(params["count"].toDouble(), 0., std::min(size - from, 1. * MAX_CHUNK)));
+    auto encode = [from, count](const std::vector<float> &values) {
+        return QString::fromLatin1(QByteArray::fromRawData(reinterpret_cast<const char *>(values.data() + from),
+                                                           count * static_cast<int>(sizeof(float))).toBase64());
+    };
+    return {{"mic", encode(recording.mic)}, {"reference", encode(recording.reference)}};
+}
+
+void ControlServer::deleteRecording()
+{
+    if (auto measurement = m_recorded ? qobject_cast<Measurement *>(m_recorded.get()) : nullptr) {
+        measurement->record(0);
+    }
+    m_recorded = {};
+    m_recorder = nullptr;
 }
 
 QJsonObject ControlServer::image(const QJsonObject &params) const

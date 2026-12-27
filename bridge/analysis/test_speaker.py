@@ -88,6 +88,64 @@ class Speaker(unittest.TestCase):
         self.assertLess(got["positions"][0]["loss_planned"], -5)
         self.assertGreater(max(s["worst"] for s in got["shifts"]), -0.1)
 
+    def places(self, sub_late, distances, invert=1, reflections=False, box=1):
+        """Sub and top with LR-24 at 100 Hz, arriving with these differences (ms) at the places."""
+        random, result = np.random.default_rng(3), []
+        for d in distances:
+            sub, top = invert * box * low_pass(100) * delay(12 + sub_late + d), high_pass(100) * delay(12)
+            if reflections:
+                for ms in random.uniform(4, 40, 8):
+                    sub = sub + sub * delay(ms) * random.uniform(-0.25, 0.25)
+                    top = top + top * delay(ms * 1.1) * random.uniform(-0.25, 0.25)
+            result.append((sub, top, sub + top, sub, top))
+        return result
+
+    def test_sub_top_finds_delay_and_polarity(self):
+        for late, invert in ((0, 1), (6.3, 1), (-4.2, 1), (3.0, -1)):
+            got = speaker.sub_top(self.places(late, (0, 0, 0), invert), STEP, 40, 250)
+            self.assertAlmostEqual(got["best"]["sub_later_ms"], -late, delta=0.11)
+            self.assertEqual(got["best"]["invert"], invert < 0)
+            self.assertGreater(got["best"]["worst"], -0.05)
+            self.assertLess(abs(got["best"]["cycles_off"]), 0.05)
+            self.assertLess(got["places"][0]["check_db"], 0.01)
+
+    def test_sub_top_shows_that_two_settings_are_equal_and_changes_less(self):
+        # the high pass of a real sub turns its phase at the crossover, so the other polarity with half a cycle is just as good
+        got = speaker.sub_top(self.places(0, (0,), box=high_pass(30)), STEP, 40, 250)
+        self.assertFalse(got["best"]["invert"])
+        self.assertAlmostEqual(got["best"]["sub_later_ms"], 1.3, delta=0.2)
+        other = got["choices"][0]
+        self.assertTrue(other["invert"])
+        self.assertAlmostEqual(other["worst"], got["best"]["worst"], delta=0.1)
+
+    def test_sub_top_does_not_take_a_setting_which_is_a_whole_cycle_off(self):
+        got = speaker.sub_top(self.places(9.0, (0, 0.3, -0.3), reflections=True), STEP, 40, 250)
+        self.assertAlmostEqual(got["best"]["sub_later_ms"], -9, delta=0.6)
+        self.assertFalse(got["best"]["invert"])
+        others = [c for c in got["choices"] if abs(c["cycles_off"]) > 0.4]
+        self.assertTrue(others, "the neighbours are shown, so that the choice can be understood")
+        self.assertTrue(all(c["worst"] < got["best"]["worst"] for c in others))
+
+    def test_sub_top_takes_the_best_worst_place(self):
+        # the sub arrives between 0 and 4 ms later, so the middle is best although no place is perfect there
+        got = speaker.sub_top(self.places(0, (0, 0, 0, 4)), STEP, 40, 250)
+        self.assertAlmostEqual(got["best"]["sub_later_ms"], -2, delta=0.25)
+        self.assertAlmostEqual(got["spread_of_arrival_ms"], 4, delta=0.2)
+        self.assertGreater(got["best"]["worst"], got["places"][3]["present"])
+
+    def test_sub_top_notices_when_the_sum_does_not_fit(self):
+        place = list(self.places(0, (0,))[0])
+        place[2] = place[0] * delay(5) + place[1]  # sub or time reference has moved between the measurements
+        self.assertGreater(speaker.sub_top([tuple(place)], STEP, 40, 250)["places"][0]["check_db"], 2)
+        place[4] = place[1] * 0.001
+        with self.assertRaisesRegex(ValueError, "nowhere within 10 dB"):
+            speaker.sub_top([tuple(place)], STEP, 40, 250)
+
+    def test_positions_without_a_reference_compare_the_real_level(self):
+        rows = speaker.positions([np.ones(N), 0.5 * np.ones(N)], STEP, 30, 120, 3, None)["rows"]
+        self.assertAlmostEqual(rows[0]["highest"] - rows[0]["lowest"], 6.02, delta=0.01)
+        self.assertNotIn("correction", rows[0])
+
     def test_closed_box_finds_resonance_and_a_bad_contact(self):
         d = dict(Re=6.2, Bl=9.9, Mms=0.037, Cms=0.89e-3, Qms=4.65, Le=0.45e-3, Vas=54)
         s = np.where(F > 0, S, 1e-3j)

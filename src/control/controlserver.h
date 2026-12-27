@@ -42,6 +42,7 @@ class Controller;
 namespace control {
 
 class Approval;
+class LevelLog;
 
 /**
  * Local control interface, used by the bridge in /bridge.
@@ -103,6 +104,8 @@ signals:
 private:
     static constexpr int MAX_REQUEST_SIZE = 1024 * 1024;
     static constexpr int MAX_ACTIVITY     = 200;
+    static constexpr int MAX_RECORDING    = 60;         //!< s
+    static constexpr int MAX_CHUNK        = 256 * 1024; //!< samples per answer
 
     struct Target {
         QObject       *object = nullptr;
@@ -139,6 +142,11 @@ private:
     //! exact values of a trace, each column as base64 of 32 bit floats (little endian)
     QJsonObject data(const QJsonObject &params) const;
     QJsonArray  devices() const;
+    //! mic and reference as recorded signals, only in memory and only while there is noise
+    QJsonObject startRecording(const QJsonObject &params, QTcpSocket *socket);
+    QJsonObject recordingState() const;
+    QJsonObject recordingData(const QJsonObject &params) const;
+    void        deleteRecording();
 
     Target      target(const QString &name) const;
     QObject    *chart(int number) const;
@@ -149,6 +157,9 @@ private:
     Noise                      *m_noise  = nullptr;
     dsp::Controller            *m_dsp    = nullptr;
     Approval                   *m_approval = nullptr;
+    LevelLog                   *m_levelLog;
+    Shared::Source              m_recorded;             //!< measurement with a recording
+    QTcpSocket                 *m_recorder = nullptr;   //!< who asked for it
     QObject                    *m_window = nullptr;
     QTcpServer                  m_server;
     QString                     m_token;

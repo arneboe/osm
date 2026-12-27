@@ -3,7 +3,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { OsmClient } from "../osm/client.ts";
-import { curveOf, encode, filterOf, type Filter } from "../osm/settings.ts";
+import { liveMeasurement, solo } from "../osm/noise.ts";
+import { measureRecorded, type Quality } from "../osm/record.ts";
+import { curveOf, filterOf, type Filter } from "../osm/settings.ts";
 import { readCurve } from "../osm/trace.ts";
 import { pack, python } from "../python.ts";
 
@@ -23,6 +25,9 @@ const csv = (rows: Table, digits: Record<string, number> = {}): string => {
   return [keys.join(","), ...rows.map((r) => keys.map((k) => (k === "Hz" ? hz(r[k]!) : round(r[k]!, digits[k] ?? 1))).join(","))].join("\n");
 };
 
+const table = (quality: Quality): string =>
+  csv(quality.bands.map((b) => ({ fromHz: b.low, toHz: b.high, dB: b.level, rangeOfReadings: b.range, coherence: b.coherence })), { coherence: 2 });
+
 const output = z.number().int().min(1).describe("number of the DSP output, counts from 1");
 const trace = z.string().describe("id or name of a trace");
 const fmin = z.number().positive();
@@ -30,11 +35,8 @@ const fmax = z.number().positive();
 const resolution = z.number().int().min(1).max(24).default(6).describe("bands per octave");
 const changes = z.record(z.string(), z.any()).optional().describe("planned changes of the DSP as in dsp_apply, only for the calculation");
 
-interface Quality {
-  bands: { low: number; high: number; level: number; range: number; coherence: number; different: number }[];
-  disturbed: number[];
-}
 interface Measure {
+  method: "live" | "recorded" | "sweep";
   name: string;
   outputs?: number[] | undefined;
   level: number;
@@ -45,50 +47,33 @@ interface Measure {
 }
 
 async function measure(osm: OsmClient, keepAlive: () => void, args: Measure): Promise<CallToolResult["content"]> {
-  const status = await osm.request<any>("status");
-  if (status.noise.running || status.generator.enabled) throw new Error("The generator is already running.");
-  if (status.sources.some((s: any) => s.name === args.name)) throw new Error(`There is already a trace called ${args.name}.`);
-  const live = status.sources.filter((s: any) => s.type === "Measurement" && s.active && (!args.source || [s.name, s.uuid].includes(args.source)));
-  if (live.length !== 1) throw new Error("Choose the measurement with 'source': " + status.sources.filter((s: any) => s.type === "Measurement").map((s: any) => s.name).join(", "));
-  const target = `source:${live[0].uuid}`;
-
-  const mutes: Record<string, boolean> = {};
-  let settings = "";
-  if (args.outputs?.length) {
-    const { connected, state, speakers } = await osm.request<any>("dsp_state");
-    if (!connected) throw new Error("The DSP is not connected.");
-    if (args.outputs.some((n) => !state.outputs[n - 1])) throw new Error("The DSP does not have this output.");
-    for (const n of args.outputs) {
-      const least = speakers?.[n]?.highPassMin;
-      const { type, frequency } = state.outputs[n - 1].highPass;
-      if (typeof least === "number" && (type === "off" || frequency < least * 0.99)) {
-        throw new Error(`No noise on output ${n}: its speaker needs a high pass of at least ${least} Hz, now it is ${type === "off" ? "off" : `${frequency} Hz`}.`);
-      }
-    }
-    state.outputs.forEach((o: any, i: number) => (mutes[`out${i + 1}.mute`] = o.mute));
-    settings = encode(state, args.outputs);
+  const live = await liveMeasurement(osm, args.source, args.name);
+  if (args.method !== "live") {
+    const { result, settings } = await solo(osm, args.outputs, args.name, () => measureRecorded(osm, keepAlive, { ...args, sweep: args.method === "sweep" }, live));
+    const { quality, ...summary } = await result.finish([settings]);
+    return text(
+      JSON.stringify({ trace: args.name, ...summary, disturbedParts: quality.disturbed.map((i) => i + 1), leftOut: quality.left_out?.map((i) => i + 1) }),
+      ...(quality.disturbed.length && !quality.left_out ? ["Parts of the recording differ from each other. Find the cause (noise in the room, moving mic) and repeat."] : []),
+      table(quality),
+    );
   }
 
+  const target = `source:${live.uuid}`;
   const readings: Awaited<ReturnType<typeof readCurve>>[] = [];
   const read = async () => {
     const { running, ended } = await osm.request<any>("ping");
     if (!running) throw new Error(`The noise ended early: ${ended}`);
     const { measurementPeak } = await osm.request<any>("get", { target, names: ["measurementPeak"] });
     if (measurementPeak > -3) throw new Error(`The mic input is almost overloaded (${round(measurementPeak)} dBFS). Lower the noise or the gain of the mic.`);
-    readings.push(await readCurve(osm, live[0].uuid));
+    readings.push(await readCurve(osm, live.uuid));
     return measurementPeak as number;
   };
   const evaluate = () => python<Quality>("quality", { snapshots: readings.map((r) => pack(r.name, r.data)) });
-  let quality: Quality;
+  let quality!: Quality;
   let peak = -Infinity;
   let device = "";
   let stored: string | undefined;
-  try {
-    if (args.outputs?.length) {
-      await osm.request("dsp_apply", {
-        changes: Object.fromEntries(Object.keys(mutes).map((key, i) => [key, !args.outputs!.includes(i + 1)])), reason: `Measure ${args.name}`,
-      });
-    }
+  const { settings } = await solo(osm, args.outputs, args.name, async () => {
     const noise = await osm.request<any>("noise_start", {
       level: args.level, duration: SETTLE + args.seconds + (SPARE * 2 * INTERVAL) / 1000 + 8, type: "Pink", reason: `Measure ${args.name}`,
       ...(args.channels ? { channels: args.channels } : {}),
@@ -107,7 +92,7 @@ async function measure(osm: OsmClient, keepAlive: () => void, args: Measure): Pr
     // the stored trace is one moment and not an average, so it is checked itself, and stored again if it is disturbed
     for (let i = 0; ; i++) {
       const old = new Set((await osm.request<any>("status")).sources.map((s: any) => s.uuid));
-      await osm.request("invoke", { target: "list", method: "storeItem", arguments: [live[0].uuid] });
+      await osm.request("invoke", { target: "list", method: "storeItem", arguments: [live.uuid] });
       stored = (await osm.request<any>("status")).sources.find((s: any) => !old.has(s.uuid))?.uuid;
       if (!stored) throw new Error("OSM did not store the trace.");
       readings.push(await readCurve(osm, stored));
@@ -117,14 +102,7 @@ async function measure(osm: OsmClient, keepAlive: () => void, args: Measure): Pr
       stored = undefined;
       await wait(INTERVAL);
     }
-  } finally {
-    // in this order: silence first, whatever happened
-    await osm.request("noise_stop").catch(() => {});
-    if (args.outputs?.length) {
-      await wait(500);
-      await osm.request("dsp_apply", { changes: mutes, reason: `Finished: ${args.name}, mutes as before` });
-    }
-  }
+  });
   const { notes } = await osm.request<any>("get", { target: `source:${stored}`, names: ["notes"] });
   const about = [args.notes, `Pink noise ${args.level} dBFS${args.outputs?.length ? `, DSP output ${args.outputs.join(" + ")}` : ""}`, settings, notes];
   await osm.request("set", { target: `source:${stored}`, values: { name: args.name, notes: about.filter(Boolean).join("\n") } });
@@ -134,7 +112,7 @@ async function measure(osm: OsmClient, keepAlive: () => void, args: Measure): Pr
     JSON.stringify({ trace: args.name, uuid: stored, device, readings: readings.length, disturbedReadings: quality.disturbed.map((i) => i + 1), micPeak: round(peak) }),
     ...(last ? ["The stored trace differs from the other readings, even after several attempts. Repeat the measurement."] : []),
     ...(quality.disturbed.length > readings.length / 3 ? ["Many readings differ from each other. Find the cause (noise in the room, moving mic) and repeat."] : []),
-    csv(quality.bands.map((b) => ({ fromHz: b.low, toHz: b.high, dB: b.level, rangeOfReadings: b.range, coherence: b.coherence })), { coherence: 2 }),
+    table(quality),
   );
 }
 
@@ -153,11 +131,16 @@ export function registerMeasureTools(server: McpServer, osm: OsmClient, run: Run
         "One complete measurement: mutes all DSP outputs except the given ones, plays pink noise, takes readings, stores the trace " +
         "with OSM's own Store under the given name, stops the noise and sets the mutes as they were. Takes seconds + about 12 s. " +
         "Writes the DSP settings into the notes of the trace; check_change, crossover and closed_box need them. Reports readings " +
-        "that differ from the others (somebody talking, a door). Tell the user before you play noise. The limits for noise apply.",
+        "that differ from the others (somebody talking, a door). Tell the user before you play noise. The limits for noise apply. " +
+        "method 'live' stores what OSM shows. 'recorded' and 'sweep' record mic and reference instead and average in the complex " +
+        "plane, so noise in the room averages out instead of making quiet ranges look too loud: for the bass, for noisy rooms and " +
+        "where the coherence is low. 'sweep' repeats sweeps of about 5 s, is the most exact one and also gives the long impulse " +
+        "response which reverberation needs. The recording is deleted after the calculation.",
       inputSchema: {
+        method: z.enum(["live", "recorded", "sweep"]).default("live"),
         name: z.string().min(1).max(24).describe("name of the trace, short: OSM's list cuts off long names"),
         outputs: z.array(z.number().int().min(1)).min(1).optional().describe("DSP outputs to hear, from 1. Without it the DSP is left alone"),
-        level: z.number().max(0).describe("dBFS"),
+        level: z.number().max(0).describe("dBFS for pink noise. A sweep is played 13 dB lower on its own, then it is as loud"),
         seconds: z.number().min(3).max(60).default(20).describe("recording time. Longer helps in the bass"),
         notes: z.string().optional().describe("speaker, position, distance, purpose"),
         source: trace.optional().describe("the live measurement, if more than one is switched on"),
@@ -190,16 +173,23 @@ export function registerMeasureTools(server: McpServer, osm: OsmClient, run: Run
     "positions",
     {
       description:
-        "Several mic positions together, each relative to its own midrange: average, quietest, loudest, spread, and the correction " +
-        "that is justified (the more the positions differ, the less it belongs to the speaker). For deciding about an EQ.",
-      inputSchema: { traces: z.array(z.string()).min(2), fmin: fmin.default(40), fmax: fmax.default(16000), resolution },
+        "Several mic positions together, each relative to its own level in the reference band: average, quietest, loudest, spread, " +
+        "and the correction that is justified (the more the positions differ, the less it belongs to the speaker). For deciding " +
+        "about an EQ. For subwoofers alone choose a reference in their range, or 'none' to compare the real levels, for example " +
+        "how evenly the bass is spread with the sub at different places (then there is no correction).",
+      inputSchema: {
+        traces: z.array(z.string()).min(2), fmin: fmin.default(40), fmax: fmax.default(16000), resolution,
+        reference: z.union([z.tuple([z.number().positive(), z.number().positive()]), z.literal("none")]).default([300, 3000]).describe("from and to in Hz"),
+      },
       annotations: readOnly,
     },
     (args) =>
       run(async () => {
         const list = await load(args.traces);
-        const { midrange, rows } = await python<{ midrange: number[]; rows: Table }>("positions", { ...args, traces: list.map((t) => pack(t.name, t.data)) });
-        return text(`midrange 300-3000 Hz: ${list.map((t, i) => `${t.name} ${round(midrange[i]!)} dB`).join(", ")}`, csv(rows));
+        const band = args.reference === "none" ? null : args.reference;
+        if (band && !(list[0]!.data.frequency.some((f) => f >= band[0] && f <= band[1]))) throw new Error("There is no measured point in the reference band.");
+        const { reference, rows } = await python<{ reference: number[]; rows: Table }>("positions", { ...args, reference: band, traces: list.map((t) => pack(t.name, t.data)) });
+        return text(band ? `level ${band[0]}-${band[1]} Hz: ${list.map((t, i) => `${t.name} ${round(reference[i]!)} dB`).join(", ")}` : "real levels, not relative to each other", csv(rows));
       }),
   );
 

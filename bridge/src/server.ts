@@ -8,6 +8,8 @@ import { saveBackup } from "./osm/trace.ts";
 import { registerDataTools } from "./tools/data.ts";
 import { registerDspTools } from "./tools/dsp.ts";
 import { registerMeasureTools } from "./tools/measure.ts";
+import { registerRoomTools } from "./tools/room.ts";
+import { registerSubTopTool } from "./tools/subtop.ts";
 
 const osm = new OsmClient();
 const server = new McpServer({ name: "osm-bridge", version: "0.1.0" });
@@ -158,6 +160,8 @@ server.registerTool(
 registerDataTools(server, osm, run);
 registerDspTools(server, osm, run);
 registerMeasureTools(server, osm, run, keepAlive);
+registerSubTopTool(server, osm, run);
+registerRoomTools(server, osm, run, keepAlive);
 
 // without Claude there must be no bridge, otherwise it would keep the noise alive
 process.stdin.on("end", () => process.exit(0));
