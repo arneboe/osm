@@ -16,7 +16,7 @@ A laptop in a club runs OSM. Arne mostly talks to Claude and watches OSM while i
 
 OSM also becomes a complete frontend for the DSP: Arne can control the DSP there, with or without Claude, and sees every change Claude makes.
 
-This runs without confirmations: Claude does not ask before noise or DSP changes. **Where there is a limit, OSM asks Arne in a popup, and Claude waits for the answer** (decided by Arne on 2026-12-25, replaces the lock of the limiter): limiter, crossover beyond the limit of a speaker, turning off or loosening a high pass or low pass whose limit is unknown, noise beyond the limits, changing one of these limits, overwriting one of Arne's presets, recalling a preset with unknown content.
+This runs without confirmations: Claude does not ask before noise or DSP changes. **Where there is a limit, OSM asks Arne in a popup, and Claude waits for the answer** (decided by Arne on 2026-12-25, replaces the lock of the limiter): limiter, crossover beyond the limit of a speaker, turning off or loosening a high pass or low pass whose limit is unknown, noise beyond the limits, changing one of these limits or setting a speaker limit to "none" (also by loading a project or starting a new one), turning on or changing the DSP's test tone, overwriting one of Arne's presets, recalling a preset with unknown content.
 
 ## 2. Main decisions
 
@@ -203,7 +203,7 @@ The driver has a fixed list of commands; everything else is impossible to send. 
 | **Limiter** | `30` | yes | **after a click in the popup** |
 | Recall a preset | `20` | yes | yes. Popup if its content is unknown or if it changes the limiter |
 | Store a preset | `26 21`, never slot 0 | yes | free presets, or the one Arne has selected for Claude. Popup for others |
-| The DSP's own noise | `39` | yes | yes. **OSM's time limit does not apply to it yet**, so Claude uses OSM's generator instead |
+| The DSP's own noise | `39` | yes | turning it off is free. Turning it on or changing it **after a click in the popup**: OSM's limits for noise (ceiling, fade-in, time limit) do not apply to it, so Claude uses OSM's generator instead |
 | Lock with PIN | `2d 2e 2f` | not built in | not built in |
 | Bootloader, factory reset, raw memory, reboot | `04 08 1a 23 25` and everything unknown | not built in | not built in |
 
@@ -272,7 +272,9 @@ Claude may change the high pass and low pass of every speaker. The output page o
 |---|---|
 | **Not set** (default) | The filter which is there may protect a speaker: OSM asks Arne before Claude turns it off, sets a high pass lower or a low pass higher. The other direction is free, and so is a flatter slope (decided by Arne on 2026-12-25). Claude finds the limit before there is signal on a speaker |
 | Set to a value | OSM asks Arne in the popup before Claude goes beyond it, including through a preset or a copied channel |
-| No limit | Deliberately chosen, e.g. for the low pass of a full-range top |
+| No limit | Deliberately chosen, e.g. for the low pass of a full-range top. Claude can only set it after a click in the popup, also where no limit was known |
+
+Entering a frequency where none was known is free: that is the datasheet workflow below. Every other change of a limit asks, also when a project is loaded or a new one started.
 
 - **Finding a limit:** Claude asks for the speaker model and looks it up in the manufacturer's datasheet, or Arne gives the value. Claude enters it together with the source, so it can be checked later.
 - If the datasheet is unclear, Claude asks instead of guessing. The lower end of the stated frequency range is not automatically a safe high pass; a recommended high pass is.

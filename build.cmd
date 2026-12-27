@@ -9,6 +9,8 @@ set "APP=%SRC%\app"
 if not defined QT set "QT=C:\Qt\5.15.2\msvc2019_64"
 if not defined OUT set "OUT=%LOCALAPPDATA%\osm-build"
 set "WEBVIEW2_VERSION=1.0.4443.33"
+rem the same package as nuget.org lists it with its SHA-512, checked on 2026-12-27
+set "WEBVIEW2_SHA256=a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b"
 set "ASIO_VERSION=2.3.5_2026-12-10"
 set "ASIO_SHA256=ef5c3d2d6ce0ee83adfd90dad9fc1c77a7e0e82e46218312ff610919503d8da6"
 set "MISSING="
@@ -46,6 +48,7 @@ if not defined WEBVIEW2_SDK set "WEBVIEW2_SDK=%OUT%\webview2-%WEBVIEW2_VERSION%"
 if exist "%WEBVIEW2_SDK%\build\native\include\WebView2.h" goto asio
 echo Loading the WebView2 SDK from Microsoft
 curl -sSfL --retry 4 --retry-all-errors -o "%OUT%\webview2.zip" https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/%WEBVIEW2_VERSION% || exit /b 1
+certutil -hashfile "%OUT%\webview2.zip" SHA256 | findstr /i "%WEBVIEW2_SHA256%" >nul || (echo The WebView2 SDK which was loaded is not the expected one, its SHA-256 differs& exit /b 1)
 if not exist "%WEBVIEW2_SDK%" mkdir "%WEBVIEW2_SDK%"
 "%SystemRoot%\System32\tar.exe" -xf "%OUT%\webview2.zip" -C "%WEBVIEW2_SDK%" || exit /b 1
 

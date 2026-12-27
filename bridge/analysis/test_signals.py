@@ -51,11 +51,14 @@ class Transfer(unittest.TestCase):
         m = clean + pink(len(x), self.random) * np.sqrt(np.mean(clean ** 2)) * 10 ** (-6 / 20)  # only 6 dB below the signal
         got = signals.transfer(m, x, RATE, NFFT)
         want = response(h)
-        shifted = np.exp(-2j * np.pi * F * 480 / RATE)
+        # Measured with 5 other seeds: band levels within 0.13 dB, error of single points 0.09 to 0.11 (|want| is about 1.2),
+        # phase error 3.7 to 5.5 degrees RMS. The tolerances leave room for chance, but a phase one sample late would
+        # already be 56 degrees off at 7.5 kHz, and the plain average of OSM is 1 dB too loud (see below)
         for low, high in ((60, 120), (200, 400), (1000, 2000), (5000, 10000)):
             k = (F >= low) & (F < high)
-            self.assertAlmostEqual(level(got["z"], k), level(want, k), delta=0.5)
-            self.assertLess(np.sqrt(np.mean(np.abs((got["z"] - want)[k]) ** 2)), 0.3)
+            self.assertAlmostEqual(level(got["z"], k), level(want, k), delta=0.25)
+            self.assertLess(np.sqrt(np.mean(np.abs((got["z"] - want)[k]) ** 2)), 0.15)
+            self.assertLess(np.degrees(np.sqrt(np.mean(np.angle(got["z"][k] / want[k]) ** 2))), 8)
             # 6 dB on average, but the reflection makes a comb: the signal is stronger than that at some points and weaker at others
             signal = signals.smooth(np.abs(want) ** 2)[k] / 1.25 * 10 ** 0.6
             self.assertAlmostEqual(np.mean(got["coherence"][k]), np.mean(np.sqrt(signal / (signal + 1))), delta=0.025)
@@ -64,7 +67,6 @@ class Transfer(unittest.TestCase):
         k = (F >= 1000) & (F < 2000)
         live = np.mean(frames(m) / frames(x), axis=0)
         self.assertGreater(level(live, k) - level(want, k), 1)
-        self.assertLess(np.abs(np.angle(got["z"][k] / shifted[k])).max(), 1.3)
 
     def test_unrelated_signals_have_no_coherence(self):
         got = signals.transfer(pink(20 * RATE, self.random), pink(20 * RATE, self.random), RATE, NFFT)
@@ -119,7 +121,9 @@ class Transfer(unittest.TestCase):
 
 class Decay(unittest.TestCase):
     def test_reverberation_time(self):
-        # one place scatters by chance, as in a real room, so several are averaged
+        # one place scatters by chance, as in a real room, so several are averaged. The tolerance comes from the scatter
+        # which the code reports, so that claim is checked too: against the spread really seen between the places
+        ratios = []
         for seconds in (0.4, 1.0, 2.2):
             t20, t30, scatter = [], [], []
             for place in range(8):
@@ -132,10 +136,13 @@ class Decay(unittest.TestCase):
                 t30.append([b["t30"] for b in octaves])
                 scatter.append([b["scatter"] for b in octaves])
             t20, t30, expected = np.array(t20) / seconds, np.array(t30) / seconds, np.mean(scatter, axis=0)
+            ratios.extend(np.std(t20, axis=0, ddof=1) / expected)
             for i in range(len(expected)):
                 tolerance = 0.02 + 2.5 * expected[i] / np.sqrt(8)  # 2.5 standard deviations of the average
                 self.assertAlmostEqual(t20[:, i].mean(), 1, delta=tolerance, msg=f"T20, octave {i}, {seconds} s")
                 self.assertAlmostEqual(t30[:, i].mean(), 1, delta=tolerance, msg=f"T30, octave {i}, {seconds} s")
+        # 24 spreads of 8 places each: their mean is known to about 6 %. Seen: 1.1
+        self.assertAlmostEqual(np.mean(ratios), 1, delta=0.25)
 
     def test_too_much_noise_gives_no_number_instead_of_a_wrong_one(self):
         h = np.zeros(2 ** 18)

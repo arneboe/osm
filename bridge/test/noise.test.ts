@@ -114,10 +114,12 @@ test("the real level matches", async (t) => {
   // the requests also keep the noise alive, after 5 s of silence the dead man's switch would stop it
   for (const end = Date.now() + fadeIn * 1000 + 3500; Date.now() < end; await wait(500)) await noise();
   assert.equal((await noise()).current, -20);
-  // white noise with peak level L has an RMS of L - 4.8 dB
+  // OSM's white noise is even between -peak and +peak, its RMS is peak / sqrt(3): L - 4.77 dB. A second of it at 48 kHz
+  // scatters by about 0.01 dB, measured on 2026-12-27: -24.74 dB
   const measured = await level();
-  t.diagnostic(`measured ${measured.toFixed(2)} dB, expected -24.8 dB`);
-  assert.ok(Math.abs(measured - -24.8) < 1.5, "measured " + measured);
+  const expected = -20 + 20 * Math.log10(1 / Math.sqrt(3));
+  t.diagnostic(`measured ${measured.toFixed(2)} dB, expected ${expected.toFixed(2)} dB`);
+  assert.ok(Math.abs(measured - expected) < 0.25, "measured " + measured);
   await osm.request("noise_stop");
   await ended();
 });

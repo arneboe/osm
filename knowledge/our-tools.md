@@ -31,6 +31,8 @@ As of December 2026. If a tool behaves differently, the tool is right: its descr
 - **Coherence is |γ|, not γ².** 15 dB of signal to noise is 0.98. See [measuring.md](measuring.md).
 - `measure` needs `outputs`, otherwise the mutes stay as they are. The DSP settings end up in the notes; `check_change` and `crossover` need them.
 - Changes to crossover, delay, polarity and routing stop running noise.
+- Speaker limits: a frequency where none was known is free. `"none"` and every other change ask Arne in the popup, also when a project is loaded or a new one started.
+- The DSP's test tone (`testTone`) needs the popup to turn on: none of OSM's noise limits apply to it. Use OSM's generator instead.
 - Time references: **cable to the second input, ASIO.** The internal loop with WASAPI has a different delay at each start.
 - Generator at most -12 dBFS and 60 s at a time, unless Arne allows more in the popup. The 85 dB(A) at the mic in the limits are **only stored, OSM does not check them yet**: watch the level yourself.
 - **At the same generator level, a sweep is 13 dB louder on average than pink noise** (**Measured** in OSM: -3 and -16 dB). `measure` plays sweeps 13 dB lower on its own. `noise_start` does not.

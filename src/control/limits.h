@@ -91,6 +91,11 @@ public:
     //! back to the default limits
     Q_INVOKABLE void reset();
 
+    //! the limits as stored in the project
+    QJsonObject values() const;
+    //! the limits which a project with this section "limits" would get, also defaults and clamping
+    static QJsonObject valuesFrom(const QJsonObject &section);
+
 signals:
     void changed();
 
@@ -104,6 +109,8 @@ private:
         QStringList allowedTypes {"Pink", "Music-Noise", "SineSweep"};
     };
 
+    static Values parse(const QJsonObject &section);
+    static QJsonObject toJson(const Values &values);
     void set(double &member, double value, double min, double max);
     void load();
     void store();

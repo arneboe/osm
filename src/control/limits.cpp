@@ -90,39 +90,58 @@ void Limits::reset()
     emit changed();
 }
 
-void Limits::load()
+Limits::Values Limits::parse(const QJsonObject &data)
 {
-    auto data = m_sourceList->controlData(SECTION);
-    m_values = {};
-
+    Values values;
     // a damaged file must not lead to a limit outside of the possible range
     auto read = [&data](const char *key, double &member, double min, double max) {
         member = std::clamp(data[key].toDouble(member), min, max);
     };
-    read("ceiling",     m_values.ceiling,     -90, 0);
-    read("startLevel",  m_values.startLevel,  -90, 0);
-    read("fadeRate",    m_values.fadeRate,    1, 40);
-    read("maxLevel",    m_values.maxLevel,    40, 130);
-    read("maxDuration", m_values.maxDuration, 5, 3600);
+    read("ceiling",     values.ceiling,     -90, 0);
+    read("startLevel",  values.startLevel,  -90, 0);
+    read("fadeRate",    values.fadeRate,    1, 40);
+    read("maxLevel",    values.maxLevel,    40, 130);
+    read("maxDuration", values.maxDuration, 5, 3600);
     if (data["allowedTypes"].isArray()) {
-        m_values.allowedTypes.clear();
+        values.allowedTypes.clear();
         for (const auto &type : data["allowedTypes"].toArray()) {
-            m_values.allowedTypes.append(type.toString());
+            values.allowedTypes.append(type.toString());
         }
     }
+    return values;
+}
+
+QJsonObject Limits::toJson(const Values &values)
+{
+    return {
+        {"ceiling",      values.ceiling},
+        {"startLevel",   values.startLevel},
+        {"fadeRate",     values.fadeRate},
+        {"maxLevel",     values.maxLevel},
+        {"maxDuration",  values.maxDuration},
+        {"allowedTypes", QJsonArray::fromStringList(values.allowedTypes)}
+    };
+}
+
+QJsonObject Limits::values() const
+{
+    return toJson(m_values);
+}
+
+QJsonObject Limits::valuesFrom(const QJsonObject &section)
+{
+    return toJson(parse(section));
+}
+
+void Limits::load()
+{
+    m_values = parse(m_sourceList->controlData(SECTION));
     emit changed();
 }
 
 void Limits::store()
 {
-    m_sourceList->setControlData(SECTION, {
-        {"ceiling",      m_values.ceiling},
-        {"startLevel",   m_values.startLevel},
-        {"fadeRate",     m_values.fadeRate},
-        {"maxLevel",     m_values.maxLevel},
-        {"maxDuration",  m_values.maxDuration},
-        {"allowedTypes", QJsonArray::fromStringList(m_values.allowedTypes)}
-    });
+    m_sourceList->setControlData(SECTION, toJson(m_values));
 }
 
 } // namespace control

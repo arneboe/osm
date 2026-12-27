@@ -4,7 +4,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { OsmClient } from "../osm/client.ts";
 import { liveMeasurement, solo } from "../osm/noise.ts";
-import { measureRecorded, type Quality } from "../osm/record.ts";
+import { fadeIn, measureRecorded, type Quality } from "../osm/record.ts";
 import { curveOf, filterOf, type Filter } from "../osm/settings.ts";
 import { readCurve } from "../osm/trace.ts";
 import { pack, python } from "../python.ts";
@@ -73,14 +73,16 @@ async function measure(osm: OsmClient, keepAlive: () => void, args: Measure): Pr
   let peak = -Infinity;
   let device = "";
   let stored: string | undefined;
+  const { limits } = await osm.request<any>("status");
   const { settings } = await solo(osm, args.outputs, args.name, async () => {
+    // the average may only start when the noise has its full level: the fade-in comes first
     const noise = await osm.request<any>("noise_start", {
-      level: args.level, duration: SETTLE + args.seconds + (SPARE * 2 * INTERVAL) / 1000 + 8, type: "Pink", reason: `Measure ${args.name}`,
-      ...(args.channels ? { channels: args.channels } : {}),
+      level: args.level, duration: Math.ceil(fadeIn(limits, args.level) + SETTLE + args.seconds + (SPARE * 2 * INTERVAL) / 1000 + 8),
+      type: "Pink", reason: `Measure ${args.name}`, ...(args.channels ? { channels: args.channels } : {}),
     });
     device = noise.device;
     keepAlive();
-    await wait(SETTLE * 1000);
+    await wait((noise.fadeIn + SETTLE) * 1000);
     const end = Date.now() + args.seconds * 1000;
     do {
       peak = Math.max(peak, await read());
@@ -99,6 +101,8 @@ async function measure(osm: OsmClient, keepAlive: () => void, args: Measure): Pr
       quality = await evaluate();
       if (i === SPARE || !quality.disturbed.includes(readings.length - 1)) break;
       await osm.request("invoke", { target: "list", method: "removeItem", arguments: [stored] });
+      // the disturbed reading is gone with its trace, it must not count in the quality of the next one
+      readings.pop();
       stored = undefined;
       await wait(INTERVAL);
     }
@@ -267,7 +271,9 @@ export function registerMeasureTools(server: McpServer, osm: OsmClient, run: Run
     {
       description:
         "Resonance and Q of a woofer in a closed box, from a measurement about 1 cm in front of the cone. With the datasheet of the " +
-        "driver also the resistance between amp and driver: more than about 1 ohm means a bad contact, cable or amp output.",
+        "driver also the net volume and the resistance between amp and driver (extra_ohm). Datasheet values vary by 10-20 % between " +
+        "drivers, and a Bl 10 % above the real one alone gives about 1 ohm: only several ohm with a small driver_misfit_db point to a " +
+        "bad contact, cable or amp output. 0 does not prove a good contact, a Bl below the real one hides resistance.",
       inputSchema: {
         trace, output,
         driver: z.object({

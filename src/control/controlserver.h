@@ -136,6 +136,9 @@ private:
     QJsonValue handle(const QString &method, const QJsonObject &params, QTcpSocket *socket, const QStringList &approved);
     //! the limits for noise belong to the user
     void requireLimits(const QJsonObject &values, const QStringList &approved) const;
+    //! loading a project or a new one replaces the limits for noise and those of the speakers
+    void requireProject(const QString &invoked, const QJsonArray &arguments, const QStringList &approved) const;
+    QString limitText(const QString &key, const QJsonValue &from, const QJsonValue &to) const;
     QJsonObject status() const;
     QJsonArray  sources(SourceList *list) const;
     QJsonObject image(const QJsonObject &params) const;

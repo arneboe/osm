@@ -43,8 +43,12 @@ QJsonObject LevelLog::start(Measurement *measurement)
     if (m_timer.isActive()) {
         throw Error("the log is already running, stop it first");
     }
+    auto folder = workingfolder::levelsPath();
+    if (folder.isEmpty()) {
+        throw Error("there is no folder for the log");
+    }
     m_started = QDateTime::currentDateTime();
-    m_file.setFileName(workingfolder::levelsPath() + "/" + m_started.toString("yyyy-MM-dd_HH-mm-ss") + ".csv");
+    m_file.setFileName(folder + "/" + m_started.toString("yyyy-MM-dd_HH-mm-ss") + ".csv");
     if (!m_file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         throw Error("the file for the log could not be created: " + m_file.fileName());
     }

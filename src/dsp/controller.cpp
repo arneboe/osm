@@ -654,6 +654,18 @@ void Controller::check(Who who, const QVector<state::Change> &changes, const QJs
             actions.append(QString("%1: %2 → %3").arg(label(change.path), state::text(change.from), state::text(change.to)));
         }
     }
+    // the test tone of the DSP is noise which OSM does not control: no ceiling, no fade-in, no time limit.
+    // Turning it off is always free.
+    const auto tone = target["testTone"].toObject(), oldTone = m_state.value("testTone").toObject();
+    auto playing = tone["signal"].toString("off") != "off";
+    if (playing && (tone["signal"] != oldTone["signal"] || tone["frequency"] != oldTone["frequency"])) {
+        auto text = [](const QJsonObject & tone) {
+            return tone["signal"].toString("off") == "sine" ? QString("sine %1 Hz").arg(tone["frequency"].toDouble())
+                   : tone["signal"].toString("off");
+        };
+        actions.append(tr("Test tone of the DSP: %1 → %2. OSM's limits for noise (ceiling, fade-in, time limit) do not apply to it")
+                       .arg(text(oldTone), text(tone)));
+    }
     auto from = m_state.value("outputs").toArray(), to = target["outputs"].toArray();
     for (int i = 0; i < to.size(); ++i) {
         actions += m_speakers->questions(i + 1, from.at(i).toObject(), to.at(i).toObject());
@@ -1274,11 +1286,17 @@ void Controller::request(const QString &method, const QJsonObject &params, const
                 const auto values = params["values"].toObject();
                 QStringList actions;
                 for (auto key : {"highPassMin", "lowPassMax"}) {
-                    auto old = m_speakers->output(output).value(key);
-                    if (values.contains(key) && !old.isUndefined() && old != values.value(key)) {
+                    auto old   = m_speakers->output(output).value(key);
+                    auto value = values.value(key);
+                    // entering a limit where none was known is free, Claude takes it from the datasheet;
+                    // "none" lets every filter change pass without a popup, so that needs Arne, also from unknown
+                    auto changed = !old.isUndefined() && old != value;
+                    auto opened  = old.isUndefined() && value.toString() == "none";
+                    if (values.contains(key) && (changed || opened)) {
                         actions.append(tr("Out %1, limit of the speaker for the %2: %3 → %4").arg(output)
-                                       .arg(QString(key) == "highPassMin" ? tr("high pass") : tr("low pass"), state::text(old),
-                                            values.value(key).isNull() ? tr("unknown") : state::text(values.value(key))));
+                                       .arg(QString(key) == "highPassMin" ? tr("high pass") : tr("low pass"),
+                                            old.isUndefined() ? tr("unknown") : state::text(old),
+                                            value.isNull() || value.toString("-").isEmpty() ? tr("unknown") : state::text(value)));
                     }
                 }
                 control::NeedsApproval::require(actions, approved);

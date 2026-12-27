@@ -210,7 +210,11 @@ describe("simulated DSP", () => {
     await osm.ok("dsp_revert", { undo: loosen.result.id });
     const { highPass, lowPass } = (await osm.state()).outputs[0];
     assert.deepEqual([highPass.frequency, lowPass.frequency], [100, 5000], "more protection needs no question");
-    await osm.ok("dsp_speaker", { output: 1, speaker: "Test top", highPassMin: 80, lowPassMax: "none", source: "user" });
+    // a limit from the datasheet where none was known is free, but "none" lets every filter change pass: that needs the user
+    const opened = await osm.asks("dsp_speaker", { output: 1, speaker: "Test top", highPassMin: 80, lowPassMax: "none", source: "user" });
+    assert.equal(opened.actions.length, 1);
+    assert.match(opened.actions[0]!, /^Out 1, limit of the speaker for the low pass: unknown → none$/);
+    assert.deepEqual([opened.result.highPassMin, opened.result.lowPassMax], [80, "none"]);
     assert.equal((await osm.apply({ "out1.highPass.frequency": 90 })).note, undefined);
     const lower = await osm.asks("dsp_apply", { changes: { "out1.highPass.frequency": 60 }, reason: "test" });
     assert.match(lower.actions[0]!, /Out 1: high pass 90 Hz → 60 Hz, limit of the speaker: at least 80 Hz/);
@@ -220,6 +224,8 @@ describe("simulated DSP", () => {
     await osm.asks("dsp_speaker", { output: 1, highPassMin: 20 });
     await osm.asks("dsp_speaker", { output: 1, highPassMin: null });
     assert.equal((await osm.ok("dsp_state")).speakers["1"].highPassMin, undefined);
+    // from unknown to a frequency is free, also on another output
+    assert.equal((await osm.ok("dsp_speaker", { output: 2, lowPassMax: 120 })).lowPassMax, 120);
   });
 
   test("undo and going back", async () => {
@@ -384,7 +390,10 @@ describe("4x4 Mini, protocol level", () => {
   });
 
   test("every kind of value arrives", async () => {
-    for (const output of [2, 4]) await osm.ok("dsp_speaker", { output, highPassMin: "none", lowPassMax: "none", source: "user" });
+    for (const output of [2, 4]) {
+      const { actions } = await osm.asks("dsp_speaker", { output, highPassMin: "none", lowPassMax: "none", source: "user" });
+      assert.equal(actions.length, 2);
+    }
     const changes = {
       "in2.name": "Right", "in2.gain": -3.5, "in2.mute": true, "in2.invert": true,
       "in2.gate.threshold": -70, "in2.gate.attack": 5, "in2.gate.hold": 20, "in2.gate.release": 300,
@@ -394,13 +403,21 @@ describe("4x4 Mini, protocol level", () => {
       "out2.eq7.type": "highShelf", "out2.eq7.gain": -4.3, "out2.eq7.bypass": true, "out4.eqBypass": true, "out4.eq1.bypass": true,
       "testTone.signal": "sine", "testTone.frequency": 1000,
     };
-    const result = await osm.apply(changes);
+    // the test tone is noise which OSM's limits do not control
+    const { actions, result } = await osm.asks("dsp_apply", { changes, reason: "test" });
+    assert.deepEqual(actions.length, 1);
+    assert.match(actions[0]!, /^Test tone of the DSP: off → sine 1000 Hz\. OSM's limits for noise/);
     assert.equal(result.warning, undefined);
     const got = Object.fromEntries(result.changes.map((c: any) => [c.value, c.to]));
     for (const [path, value] of Object.entries(changes)) assert.deepEqual(got[path], value, path);
     const { state } = await osm.ok("dsp_state");
     assert.equal(state.outputs[1].eq[6].type, "highShelf");
     assert.equal(state.outputs[0].eq[6].type, "peak", "the neighbour is untouched");
+
+    const other = await osm.asks("dsp_apply", { changes: { "testTone.frequency": 63 }, reason: "test" });
+    assert.match(other.actions[0]!, /sine 1000 Hz → sine 63 Hz/);
+    assert.equal((await osm.apply({ "testTone.signal": "off" })).changes.length, 1, "turning it off is free");
+    assert.equal((await osm.apply({ "testTone.frequency": 500 })).changes.length, 1, "while it is off as well");
 
     const inexact = await osm.apply({ "out2.highPass.frequency": 100, "out2.lowPass.frequency": 1500, "out2.eq1.frequency": 63, "out2.eq1.q": 2 });
     assert.equal(inexact.warning, undefined);

@@ -155,9 +155,12 @@ def band_decay(h, rate, low, high):
         return dict(range_db=depth, edt=None, t20=None, t30=None)
     slope = min(np.polyfit(np.arange(start, end), decibels[start:end], 1)[0], -1e-6)  # dB per block
 
+    # the energy after the end: the decay without noise goes on with the slope of the line, a geometric series which starts one
+    # block after the last kept one: S * (r + r^2 + ...) = S * r / (1 - r)
     kept = np.maximum(curve[start:end] - noise, 0)
-    rest = 10 ** ((decibels[end - 1]) / 10) / (1 - 10 ** (slope / 10))
-    energy = np.cumsum(np.append(kept, max(rest - noise / 2, 0))[::-1])[::-1][:-1]
+    ratio = 10 ** (slope / 10)
+    rest = max(10 ** (decibels[end - 1] / 10) - noise, 0) * ratio / (1 - ratio)
+    energy = np.cumsum(np.append(kept, rest)[::-1])[::-1][:-1]
     decay = 10 * np.log10(np.maximum(energy / energy[0], 1e-30))
     seconds = np.arange(len(decay)) * block / rate
 

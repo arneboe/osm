@@ -33,6 +33,23 @@ async function fails(pattern: RegExp, name: string, args: object = {}): Promise<
   assert.equal(error, true, "expected an error, got " + content[0]?.text);
   assert.match(content[0]!.text!, pattern);
 }
+/** a call for which the user answers the popup. Returns what it showed, and the result or the error */
+async function answered(allow: boolean, name: string, args: object): Promise<{ actions: string[]; result?: any; error?: string }> {
+  const user = new OsmClient(async () => JSON.parse(await readFile(controlFile, "utf8")));
+  const running = call(name, args);
+  try {
+    for (let i = 0; i < 40; i++, await wait(50)) {
+      const { actions } = await user.request<any>("test_answer");
+      if (!actions) continue;
+      await user.request("test_answer", { allow });
+      const { error, content } = await running;
+      return error ? { actions, error: content[0]!.text! } : { actions, result: JSON.parse(content[0]!.text!) };
+    }
+    throw new Error("OSM does not ask the user");
+  } finally {
+    user.close();
+  }
+}
 /** a call for which the user clicks "Allow" in the popup */
 async function allowed(name: string, args: object): Promise<any> {
   const user = new OsmClient(async () => JSON.parse(await readFile(controlFile, "utf8")));
@@ -170,19 +187,47 @@ test("limits: possible range, saved in the project, default without them", async
   const project = JSON.parse(await readFile(file, "utf8"));
   assert.deepEqual(project.claudeControl.limits, own);
 
-  // a project of stock OSM, and one with damaged limits
+  // a project brings its own limits, so loading one asks for every limit which changes. First a project of stock OSM
+  const load = (path: string) => ({ target: "list", method: "load", arguments: [path] });
   delete project.claudeControl;
   const stock = join(folder, "stock.osm");
   writeFileSync(stock, JSON.stringify(project));
-  assert.equal(await ok("osm_invoke", { target: "list", method: "load", arguments: [stock] }), true);
+  const refused = await answered(false, "osm_invoke", load(stock));
+  assert.match(refused.error!, /the user has not allowed this/);
+  assert.equal(refused.actions.length, 6);
+  assert.ok(refused.actions.includes("Load project stock.osm. Limit for noise, highest level, dBFS: -30 → -12"), refused.actions.join("\n"));
+  assert.deepEqual((await ok("osm_status")).limits, own, "refused, so nothing is loaded");
+  assert.equal((await answered(true, "osm_invoke", load(stock))).result, true);
   assert.deepEqual((await ok("osm_status")).limits, defaults);
+  assert.equal(await ok("osm_invoke", load(stock)), true, "the same limits again need no question");
+
+  // damaged limits: only what changes is asked, the rest becomes the default within the possible range
   const damaged = join(folder, "damaged.osm");
   writeFileSync(damaged, JSON.stringify({ ...project, claudeControl: { limits: { ceiling: 40, maxDuration: "long" } } }));
-  assert.equal(await ok("osm_invoke", { target: "list", method: "load", arguments: [damaged] }), true);
+  const fixed = await answered(true, "osm_invoke", load(damaged));
+  assert.deepEqual(fixed.actions, ["Load project damaged.osm. Limit for noise, highest level, dBFS: -12 → 0"]);
   assert.deepEqual((await ok("osm_status")).limits, { ...defaults, ceiling: 0 });
 
-  assert.equal(await ok("osm_invoke", { target: "list", method: "load", arguments: [file] }), true);
+  // limits of speakers: a frequency where none was known is free, "none" and removing one are asked
+  const speakers = join(folder, "speakers.osm");
+  writeFileSync(speakers, JSON.stringify({ ...project, claudeControl: { limits: { ceiling: 0 }, speakers: { 1: { highPassMin: 80, lowPassMax: "none" } } } }));
+  assert.deepEqual((await answered(true, "osm_invoke", load(speakers))).actions,
+    ["Load project speakers.osm. Out 1, limit of the speaker for the low pass: unknown → none"]);
+  const removed = await answered(true, "osm_invoke", load(damaged));
+  assert.deepEqual(removed.actions, [
+    "Load project damaged.osm. Out 1, limit of the speaker for the high pass: 80 → unknown",
+    "Load project damaged.osm. Out 1, limit of the speaker for the low pass: none → unknown",
+  ]);
+
+  assert.equal((await answered(true, "osm_invoke", load(file))).actions.length, 6);
   assert.deepEqual((await ok("osm_status")).limits, own);
+  // a new project has the default limits
+  const empty = await answered(true, "osm_invoke", { target: "list", method: "reset" });
+  assert.equal(empty.actions.length, 6);
+  assert.match(empty.actions[0]!, /^New project\. Limit for noise/);
+  assert.deepEqual((await ok("osm_status")).limits, defaults);
+  // back to the project with the measurement of the other tests
+  assert.equal((await answered(true, "osm_invoke", load(file))).actions.length, 6);
   await allowed("osm_invoke", { target: "limits", method: "reset" });
   assert.deepEqual((await ok("osm_status")).limits, defaults);
 });

@@ -48,7 +48,12 @@ QString workingfolder::controlFilePath()
 
 QString workingfolder::levelsPath()
 {
-    auto path = commonPath() + "/levels";
+    // without a common folder "/levels" would land in the root of the drive
+    auto common = commonPath();
+    if (common.isEmpty()) {
+        return "";
+    }
+    auto path = common + "/levels";
     QDir("/").mkpath(path);
     return path;
 }

@@ -169,12 +169,12 @@ export function registerDspTools(server: McpServer, osm: OsmClient, run: Run): v
       description:
         "Notes in the project which speaker is connected to an output and within which limits the crossover may be moved. " +
         "Never guess limits: ask the user for the exact model and look for its datasheet, or ask for the limit. The user has " +
-        "to allow changes of a limit which is already set, in a popup in OSM.",
+        "to allow changes of a limit which is already set, and \"none\", in a popup in OSM.",
       inputSchema: {
         output,
         speaker: z.string().optional().describe("model, and way if it is a multi-way speaker"),
-        highPassMin: z.union([z.number().positive(), z.literal("none"), z.null()]).optional().describe("lowest allowed high pass frequency in Hz, null removes the limit"),
-        lowPassMax: z.union([z.number().positive(), z.literal("none"), z.null()]).optional().describe("highest allowed low pass frequency in Hz"),
+        highPassMin: z.union([z.number().positive(), z.literal("none"), z.null()]).optional().describe("lowest allowed high pass frequency in Hz. \"none\": the speaker needs no high pass. null: unknown again, then OSM asks before a high pass is lowered or turned off"),
+        lowPassMax: z.union([z.number().positive(), z.literal("none"), z.null()]).optional().describe("highest allowed low pass frequency in Hz. \"none\" and null as for highPassMin"),
         source: z.string().optional().describe("where the limits are from: datasheet with link or page, or 'user'"),
         reason: reason.optional(),
       },

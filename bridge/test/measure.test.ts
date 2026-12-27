@@ -87,10 +87,28 @@ test("measure: stores a trace with the DSP settings, noise off and mutes as befo
 test("check_change: the loop does not contain the DSP, so nothing has changed although 5 dB were expected", async () => {
   await call("measure", { name: "second", outputs: [1], ...noise });
   const table = rows(await call("check_change", { before: "first", after: "second", output: 1, fmin: 50, fmax: 100, resolution: 3 }));
+  // expected: the power average over the third octave of the change between the settings in the notes of both traces,
+  // here from OSM's curves on an even grid in Hz like the bins of the FFT
+  const settingsOf = async (name: string) => {
+    const { uuid } = (await osm.request<any>("status")).sources.find((s: any) => s.name === name);
+    return decode((await osm.request<any>("get", { target: `source:${uuid}`, names: ["notes"] })).notes)!;
+  };
+  const [from, to] = [await curveOf(osm, 1, changesFor(await settingsOf("first"), 1)), await curveOf(osm, 1, changesFor(await settingsOf("second"), 1))];
+  const at = (rows: [number, number, number][], f: number) => {
+    const i = rows.findIndex((r) => r[0] >= f);
+    const [f0, l0] = rows[i - 1]!, [f1, l1] = rows[i]!;
+    return l0 + ((l1 - l0) * Math.log(f / f0)) / Math.log(f1 / f0);
+  };
+  const expectedIn = (centre: number) => {
+    const half = 2 ** (1 / 6);
+    const grid = Array.from({ length: 400 }, (_, i) => (centre / half) + ((i + 0.5) / 400) * (centre * half - centre / half));
+    return 10 * Math.log10(grid.reduce((sum, f) => sum + 10 ** ((at(to, f) - at(from, f)) / 10), 0) / grid.length);
+  };
   for (const [f, measured, corrected, expected] of table) {
     near(measured!, 0, 0.1, `${f} Hz`);
     near(corrected!, 0, 0.1);
-    near(expected!, 5 - 3, 0.6);
+    // lowShelf +5 dB at 200 Hz and -3 dB of gain, a little of the peak at 500 Hz
+    near(expected!, expectedIn(f!), 0.06, `expected at ${f} Hz`); // the table is rounded to 0.1 dB
   }
   assert.equal(table.length, 3); // 62.5, 79 and 99 Hz
 });

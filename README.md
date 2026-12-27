@@ -103,9 +103,11 @@ It asks before Claude does one of these:
 |---|---|
 | Limiter | Any change |
 | Crossover | Going beyond the limit you entered for the speaker. If no limit is entered: turning a high pass or low pass off, or letting more through |
-| Speaker limits | Changing a limit that is already set |
+| Speaker limits | Changing a limit that is already set, or setting one to "no limit" |
 | Noise | More level, a longer time or another signal than the limits allow |
 | Noise limits | Any change |
+| Projects | Loading a project or starting a new one, if that changes the noise limits or the speaker limits |
+| Test tone of the DSP | Turning it on or changing it. OSM's noise limits do not apply to it. Turning it off is free |
 | Presets | Overwriting one of your presets, or recalling one whose content OSM does not know |
 
 - The popup shows old and new values and Claude's reason. Your permission is only valid for exactly these values.

@@ -52,11 +52,13 @@ class Speakers;
  * The device works in a thread of its own. Operations wait in a queue, each one is: check, stop the noise of Claude
  * if necessary, write, read back, compare. What the device reports afterwards is the truth.
  *
- * Rules for Claude, checked here and nowhere else (the driver checks the limiter once more). Everything is allowed, but
- * the user has to permit these actions first, see control::Approval:
+ * Rules for Claude, checked here (the driver checks the limiter once more; limits of speakers which a project brings along
+ * are checked by control::ControlServer when it is loaded). Everything is allowed, but the user has to permit these
+ * actions first, see control::Approval:
  *  - any change of a limiter
- *  - high pass and low pass beyond the limits in Speakers, and changing such a limit
+ *  - high pass and low pass beyond the limits in Speakers, changing such a limit, and setting one to "none"
  *  - turning off a high pass or low pass or letting more through while the limit is unknown
+ *  - turning on or changing the test tone, which no limit for noise covers. Turning it off is free
  *  - overwriting a preset of the user, recalling a preset with unknown content
  */
 class Controller : public QObject

@@ -64,7 +64,7 @@ public:
 
 signals:
     void changed();
-    //! the noise has ended for another reason than stop()
+    //! the noise has ended: after stop() and its fade-out, at once by stopNow(), or by a limit
     void ended(QString reason);
 
 private:

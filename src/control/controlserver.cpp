@@ -17,6 +17,7 @@
  */
 #include "control/controlserver.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <mutex>
@@ -33,6 +34,7 @@
 #include <QSaveFile>
 #include <QTcpSocket>
 #include <QTime>
+#include <QUrl>
 
 #include "audio/client.h"
 #include "chart/variablechart.h"
@@ -40,7 +42,9 @@
 #include "common/workingfolder.h"
 #include "control/approval.h"
 #include "control/levellog.h"
+#include "control/limits.h"
 #include "dsp/controller.h"
+#include "dsp/state.h"
 #include "generator/generator.h"
 #include "source/measurement.h"
 #include "sourcelist.h"
@@ -532,29 +536,91 @@ QJsonValue ControlServer::handle(const QString &method, const QJsonObject &param
         return written;
     }
     if (method == "invoke") {
+        auto invoked = params["method"].toString();
         if (name == "limits") {
-            NeedsApproval::require({tr("Limits for noise: call %1").arg(params["method"].toString())}, approved);
+            NeedsApproval::require({tr("Limits for noise: call %1").arg(invoked)}, approved);
         }
-        return m_access.invoke(target(name).object, params["method"].toString(), params["arguments"].toArray());
+        if (name == "list" && (invoked == "load" || invoked == "reset")) {
+            // a project brings its own limits for noise and of the speakers
+            requireProject(invoked, params["arguments"].toArray(), approved);
+        }
+        return m_access.invoke(target(name).object, invoked, params["arguments"].toArray());
     }
     throw Error("unknown method: " + method);
 }
 
-void ControlServer::requireLimits(const QJsonObject &values, const QStringList &approved) const
+QString ControlServer::limitText(const QString &key, const QJsonValue &from, const QJsonValue &to) const
 {
     static const QHash<QString, QString> NAMES {
         {"ceiling", tr("highest level, dBFS")}, {"startLevel", tr("level at the start, dBFS")}, {"fadeRate", tr("fade-in, dB/s")},
         {"maxLevel", tr("highest level at the microphone, dB(A)")}, {"maxDuration", tr("longest noise, s")},
         {"allowedTypes", tr("allowed signals")}
     };
+    return tr("Limit for noise, %1: %2 → %3").arg(NAMES.value(key, key), displayName(from), displayName(to));
+}
+
+void ControlServer::requireLimits(const QJsonObject &values, const QStringList &approved) const
+{
     auto limits = target("limits").object;
     m_access.check(limits, values);
     auto old = m_access.get(limits, QJsonArray::fromStringList(values.keys()));
     QStringList actions;
     for (auto it = values.begin(); it != values.end(); ++it) {
         if (old.value(it.key()) != it.value()) {
-            actions.append(tr("Limit for noise, %1: %2 → %3").arg(NAMES.value(it.key(), it.key()), displayName(old.value(it.key())),
-                           displayName(it.value())));
+            actions.append(limitText(it.key(), old.value(it.key()), it.value()));
+        }
+    }
+    NeedsApproval::require(actions, approved);
+}
+
+void ControlServer::requireProject(const QString &invoked, const QJsonArray &arguments, const QStringList &approved) const
+{
+    // the section "claudeControl" which the project will have afterwards: reset empties it,
+    // load takes it from a project file. Other files do not touch it, a file which cannot be read is not loaded
+    QJsonObject next;
+    QString     action = tr("New project");
+    if (invoked == "load") {
+        auto url = QUrl::fromUserInput(arguments.at(0).toString());
+        QFile file(url.toLocalFile());
+        if (!file.open(QIODevice::ReadOnly)) {
+            return;
+        }
+        auto document = QJsonDocument::fromJson(file.readAll());
+        if (document["type"].toString() != "sourcelsist") {
+            return;
+        }
+        next   = document["claudeControl"].toObject();
+        action = tr("Load project %1").arg(url.fileName());
+    }
+
+    QStringList actions;
+    if (auto limits = qobject_cast<Limits *>(m_targets.value("limits"))) {
+        const auto old = limits->values(), now = Limits::valuesFrom(next["limits"].toObject());
+        for (auto it = now.begin(); it != now.end(); ++it) {
+            if (old.value(it.key()) != it.value()) {
+                actions.append(action + ". " + limitText(it.key(), old.value(it.key()), it.value()));
+            }
+        }
+    }
+
+    // the same rule as dsp_speaker: entering a frequency where none was known is free, every other change asks
+    const auto oldSpeakers = m_sourceList->controlData("speakers"), newSpeakers = next["speakers"].toObject();
+    auto outputs = oldSpeakers.keys() + newSpeakers.keys();
+    outputs.removeDuplicates();
+    std::sort(outputs.begin(), outputs.end(), [](const QString & a, const QString & b) {
+        return a.toInt() < b.toInt();
+    });
+    for (const auto &output : outputs) {
+        for (auto key : {"highPassMin", "lowPassMax"}) {
+            auto old = oldSpeakers[output].toObject().value(key), now = newSpeakers[output].toObject().value(key);
+            if (old == now || (old.isUndefined() && now.isDouble())) {
+                continue;
+            }
+            auto text = [](const QJsonValue & value) {
+                return value.isUndefined() ? ControlServer::tr("unknown") : dsp::state::text(value);
+            };
+            actions.append(tr("%1. Out %2, limit of the speaker for the %3: %4 → %5").arg(action, output,
+                           QString(key) == "highPassMin" ? tr("high pass") : tr("low pass"), text(old), text(now)));
         }
     }
     NeedsApproval::require(actions, approved);
